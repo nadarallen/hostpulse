@@ -67,3 +67,5 @@ reverse proxy), per-process metrics, GPU, disk I/O statistics, per-container net
 - 2026-12-16: Owner confirmed: network filesystems (`nfs`, `nfs4`, `cifs`, `smb3`) are opt-in, not in the
   default `fs_types`; FR-20 (`tls_expiry_days`), the `hostpulse_probe_tls_verified` metric and the
   `govulncheck` CI step stay in scope; golangci-lint is pinned to v2.5.
+- 2026-12-16: golangci-lint pin changed from v2.5 to v2.16.0: v2.5 fails on Go 1.27 (`export data version 5`);
+  v2.16.0 verified clean against Go 1.27.5.
