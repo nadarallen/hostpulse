@@ -1,0 +1,45 @@
+version: 2
+
+project_name: hostpulse
+
+before:
+  hooks:
+    - go mod tidy -diff
+
+builds:
+  - id: hostpulse
+    main: ./cmd/hostpulse
+    binary: hostpulse
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+    goarch:
+      - amd64
+      - arm64
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X github.com/nadarallen/hostpulse/internal/buildinfo.Version={{.Version}}
+      - -X github.com/nadarallen/hostpulse/internal/buildinfo.Commit={{.ShortCommit}}
+
+archives:
+  - id: default
+    formats:
+      - tar.gz
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+      - configs/hostpulse.example.yaml
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^Merge pull request"
+      - "^Merge branch"

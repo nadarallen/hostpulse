@@ -115,3 +115,35 @@ jobs:
             exit 1
           fi
           GRAFANA_ADMIN_PASSWORD=ci docker compose config -q
+
+  goreleaser:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Check if release-related files changed
+        id: changed
+        run: |
+          if git diff --name-only "${{ github.event.pull_request.base.sha }}...${{ github.sha }}" | grep -qE '^(\.goreleaser\.yaml|go\.mod|cmd/)'; then
+            echo "snapshot=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "snapshot=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check GoReleaser configuration
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          args: check
+
+      - name: Snapshot release build
+        if: steps.changed.outputs.snapshot == 'true'
+        uses: goreleaser/goreleaser-action@v7
+        with:
+          args: release --snapshot --clean
