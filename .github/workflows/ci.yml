@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      # Until milestone M1 lands there is no Go code, so the Go steps are skipped.
+      - name: detect Go sources
+        id: src
+        run: |
+          if [ -n "$(find . -name '*.go' -not -path './.git/*' -print -quit)" ]; then
+            echo "has_go=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_go=false" >> "$GITHUB_OUTPUT"
+            echo "No Go sources yet; skipping build, vet and test."
+          fi
+
+      - name: privacy check (no absolute home paths in the tree)
+        run: |
+          if git grep -nE '/(home|Users)/[a-z][a-z0-9_-]+/' -- ':!.github/workflows/ci.yml'; then
+            echo "Absolute home-directory paths found; remove them." && exit 1
+          fi
+
+      - name: gofmt
+        if: steps.src.outputs.has_go == 'true'
+        run: test -z "$(gofmt -l .)"
+
+      - name: vet
+        if: steps.src.outputs.has_go == 'true'
+        run: go vet ./...
+
+      - name: test
+        if: steps.src.outputs.has_go == 'true'
+        run: go test -race ./...
