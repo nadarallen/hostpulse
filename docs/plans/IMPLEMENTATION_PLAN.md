@@ -676,7 +676,7 @@ Tick a box in the same commit that completes the task.
 - [x] T3.1 `/proc` parsers
 - [x] T3.2 Mounts and thermal zones
 - [x] T3.3 statfs with timeout, stuck mounts, host collector
-- [ ] T4.1 Engine API client
+- [x] T4.1 Engine API client
 - [ ] T4.2 Docker collector
 - [ ] T5.1 systemd collector
 - [ ] T6.1 HTTP and TCP probes with credentials from env
