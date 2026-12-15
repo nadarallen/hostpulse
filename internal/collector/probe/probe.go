@@ -4,6 +4,7 @@ package probe
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"fmt"
 	"io"
@@ -79,6 +80,10 @@ func (c *Collector) Collect(ctx context.Context, s *model.Snapshot) error {
 
 // Run executes a single HTTP(S) or TCP probe and returns its redacted result.
 func Run(ctx context.Context, p config.Probe, getenv func(string) (string, bool)) model.Probe {
+	return runProbe(ctx, p, getenv, nil)
+}
+
+func runProbe(ctx context.Context, p config.Probe, getenv func(string) (string, bool), rootCAs *x509.CertPool) model.Probe {
 	start := time.Now()
 	res := model.Probe{
 		Name:   p.Name,
@@ -104,7 +109,7 @@ func Run(ctx context.Context, p config.Probe, getenv func(string) (string, bool)
 	case "tcp":
 		runTCP(probeCtx, p, &res)
 	case "http":
-		runHTTP(probeCtx, p, getenv, &res)
+		runHTTP(probeCtx, p, getenv, rootCAs, &res)
 	default:
 		res.Error = fmt.Sprintf("unsupported probe type %q", p.Type)
 	}
@@ -122,7 +127,7 @@ func runTCP(ctx context.Context, p config.Probe, res *model.Probe) {
 	res.Success = true
 }
 
-func runHTTP(ctx context.Context, p config.Probe, getenv func(string) (string, bool), res *model.Probe) {
+func runHTTP(ctx context.Context, p config.Probe, getenv func(string) (string, bool), rootCAs *x509.CertPool, res *model.Probe) {
 	var (
 		basicUser string
 		basicPass string
@@ -162,6 +167,7 @@ func runHTTP(ctx context.Context, p config.Probe, getenv func(string) (string, b
 		TLSClientConfig: &tls.Config{
 			MinVersion:         tls.VersionTLS12,
 			InsecureSkipVerify: p.InsecureSkipVerify, // #nosec G402 -- operator-configured per-probe insecure_skip_verify.
+			RootCAs:            rootCAs,
 		},
 	}
 	defer tr.CloseIdleConnections()
@@ -192,12 +198,29 @@ func runHTTP(ctx context.Context, p config.Probe, getenv func(string) (string, b
 	resp, err := client.Do(req)
 	if err != nil {
 		res.Error = redactError(err.Error(), p, secrets)
+		if isTLSVerificationError(err) {
+			if addr, serverName, ok := tlsDialAddr(p.Target); ok {
+				if certs, tlsErr := fetchCertsInsecure(ctx, addr, serverName); tlsErr == nil {
+					if expiry := earliestExpiry(nil, certs); !expiry.IsZero() {
+						res.TLSNotAfter = expiry.Unix()
+					}
+				}
+			}
+			res.TLSVerified = false
+		}
 		return
 	}
 	defer func() {
 		_ = resp.Body.Close()
 	}()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
+
+	if resp.TLS != nil {
+		if expiry := earliestExpiry(resp.TLS.VerifiedChains, resp.TLS.PeerCertificates); !expiry.IsZero() {
+			res.TLSNotAfter = expiry.Unix()
+		}
+		res.TLSVerified = !p.InsecureSkipVerify
+	}
 
 	res.StatusCode = resp.StatusCode
 	if statusExpected(resp.StatusCode, p.ExpectedStatus) {
