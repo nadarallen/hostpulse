@@ -1,0 +1,27 @@
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - copyloopvar
+    - errorlint
+    - gosec
+    - misspell
+    - noctx
+    - revive
+    - unconvert
+    - unparam
+    - usestdlibvars
+  exclusions:
+    rules:
+      # Host collector reads /proc, /sys, and rootfs files whose base paths come from config.
+      - path: ^internal/collector/host/
+        linters:
+          - gosec
+        text: "G304:"
+
+formatters:
+  enable:
+    - gofmt
+    - goimports

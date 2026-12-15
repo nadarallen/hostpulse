@@ -668,7 +668,7 @@ Read first: [../ARCHITECTURE.md](../ARCHITECTURE.md), [../REQUIREMENTS.md](../RE
 
 Tick a box in the same commit that completes the task.
 
-- [ ] T1.1 Build tooling, lint config and build info
+- [x] T1.1 Build tooling, lint config and build info
 - [ ] T1.2 Full CI workflow
 - [ ] T2.1 `config.Duration`
 - [ ] T2.2 Config structs, defaults, loading and validation
