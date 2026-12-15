@@ -685,7 +685,7 @@ Tick a box in the same commit that completes the task.
 - [x] T8.1 Metric descriptors, names and lint
 - [x] T8.2 Snapshot collector, label sanitising
 - [x] T9.1 HTTP server
-- [ ] T10.1 `check` evaluation and reports
+- [x] T10.1 `check` evaluation and reports
 - [ ] T10.2 `cmd/hostpulse`
 - [ ] T11.1 Dockerfile
 - [ ] T11.2 Compose stack, Prometheus and Grafana
