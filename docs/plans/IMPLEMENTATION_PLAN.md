@@ -673,7 +673,7 @@ Tick a box in the same commit that completes the task.
 - [x] T2.1 `config.Duration`
 - [x] T2.2 Config structs, defaults, loading and validation
 - [x] T2.3 Data model and collector interface
-- [ ] T3.1 `/proc` parsers
+- [x] T3.1 `/proc` parsers
 - [ ] T3.2 Mounts and thermal zones
 - [ ] T3.3 statfs with timeout, stuck mounts, host collector
 - [ ] T4.1 Engine API client

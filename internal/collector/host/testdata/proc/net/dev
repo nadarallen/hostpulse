@@ -1,0 +1,6 @@
+Inter-|   Receive                                                |  Transmit
+ face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed
+    lo: 123456   1000    0    0    0     0          0         0   123456   1000    0    0    0     0       0          0
+  eth0: 18446744073709551000 50000 1 2 0 0 0 0 9876543210 40000 3 4 0 0 0 0
+veth1a2b: 4096 10 0 0 0 0 0 0 8192 20 0 0 0 0 0 0
+enp3s0.10-vlan: 1024 8 0 0 0 0 0 0 2048 16 0 0 0 0 0 0
