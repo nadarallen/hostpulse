@@ -675,7 +675,7 @@ Tick a box in the same commit that completes the task.
 - [x] T2.3 Data model and collector interface
 - [x] T3.1 `/proc` parsers
 - [x] T3.2 Mounts and thermal zones
-- [ ] T3.3 statfs with timeout, stuck mounts, host collector
+- [x] T3.3 statfs with timeout, stuck mounts, host collector
 - [ ] T4.1 Engine API client
 - [ ] T4.2 Docker collector
 - [ ] T5.1 systemd collector
