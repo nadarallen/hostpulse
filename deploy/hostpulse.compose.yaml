@@ -1,0 +1,23 @@
+listen: "127.0.0.1:9877"
+cache_ttl: 5s
+collector_timeout: 15s
+
+log:
+  level: info
+  format: text
+
+host:
+  enabled: true
+  proc_path: /host/proc
+  sys_path: /host/sys
+  rootfs_path: /host
+  statfs_timeout: 2s
+
+docker:
+  enabled: true
+  socket: /var/run/docker.sock
+  timeout: 10s
+  required: false
+
+systemd:
+  enabled: false

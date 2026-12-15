@@ -107,3 +107,11 @@ jobs:
           docker rm -f "$cid" >/dev/null 2>&1 || true
           echo "$logs"
           echo "$logs" | grep -q 'addr=127.0.0.1:9877'
+
+      - name: Validate compose config requires Grafana password
+        run: |
+          if docker compose config -q 2>/dev/null; then
+            echo "docker compose config unexpectedly succeeded without GRAFANA_ADMIN_PASSWORD"
+            exit 1
+          fi
+          GRAFANA_ADMIN_PASSWORD=ci docker compose config -q

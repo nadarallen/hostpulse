@@ -1,0 +1,193 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "editable": false,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "id": 1,
+      "title": "CPU Usage by Mode",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (mode) (rate(hostpulse_cpu_seconds_total{mode!=\"idle\"}[5m])) / scalar(hostpulse_cpus) * 100",
+          "legendFormat": "{{mode}}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Memory Used %",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(hostpulse_memory_total_bytes - hostpulse_memory_available_bytes) / hostpulse_memory_total_bytes * 100",
+          "legendFormat": "RAM %"
+        },
+        {
+          "refId": "B",
+          "expr": "(hostpulse_swap_total_bytes - hostpulse_swap_free_bytes) / hostpulse_swap_total_bytes * 100",
+          "legendFormat": "Swap %"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Load Average",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+      "targets": [
+        {"refId": "A", "expr": "hostpulse_load1", "legendFormat": "1m"},
+        {"refId": "B", "expr": "hostpulse_load5", "legendFormat": "5m"},
+        {"refId": "C", "expr": "hostpulse_load15", "legendFormat": "15m"}
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Filesystem Usage & Stuck Mounts",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(hostpulse_filesystem_size_bytes - hostpulse_filesystem_free_bytes) / (hostpulse_filesystem_size_bytes - hostpulse_filesystem_free_bytes + hostpulse_filesystem_avail_bytes) * 100",
+          "legendFormat": "{{mountpoint}} used %"
+        },
+        {
+          "refId": "B",
+          "expr": "hostpulse_filesystem_stuck",
+          "legendFormat": "{{mountpoint}} stuck"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Network Throughput",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(hostpulse_network_receive_bytes_total[5m])",
+          "legendFormat": "{{interface}} rx"
+        },
+        {
+          "refId": "B",
+          "expr": "rate(hostpulse_network_transmit_bytes_total[5m])",
+          "legendFormat": "{{interface}} tx"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Thermal Zones (°C)",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hostpulse_temperature_celsius",
+          "legendFormat": "{{zone}} ({{type}})"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Container States & Restarts",
+      "type": "table",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 24},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hostpulse_docker_container_state == 1",
+          "legendFormat": "{{name}} ({{state}})"
+        },
+        {
+          "refId": "B",
+          "expr": "hostpulse_docker_container_restarts",
+          "legendFormat": "{{name}} restarts"
+        },
+        {
+          "refId": "C",
+          "expr": "hostpulse_docker_container_unhealthy",
+          "legendFormat": "{{name}} unhealthy"
+        },
+        {
+          "refId": "D",
+          "expr": "hostpulse_docker_container_oom_killed",
+          "legendFormat": "{{name}} oom_killed"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Container CPU & Memory",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 24},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(hostpulse_docker_container_cpu_usage_seconds_total[5m])",
+          "legendFormat": "{{name}} cpu cores"
+        },
+        {
+          "refId": "B",
+          "expr": "hostpulse_docker_container_memory_working_set_bytes",
+          "legendFormat": "{{name}} mem bytes"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Probe Success & Latency",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 32},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "hostpulse_probe_success",
+          "legendFormat": "{{name}} up"
+        },
+        {
+          "refId": "B",
+          "expr": "hostpulse_probe_duration_seconds",
+          "legendFormat": "{{name}} duration s"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "Probe TLS Days Remaining",
+      "type": "timeseries",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 32},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(hostpulse_probe_tls_cert_expiry_timestamp_seconds - time()) / 86400",
+          "legendFormat": "{{name}} days left"
+        },
+        {
+          "refId": "B",
+          "expr": "hostpulse_probe_tls_verified",
+          "legendFormat": "{{name}} verified"
+        }
+      ]
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "tags": ["hostpulse"],
+  "templating": {"list": []},
+  "time": {"from": "now-1h", "to": "now"},
+  "title": "hostpulse",
+  "uid": "hostpulse-overview",
+  "version": 1
+}

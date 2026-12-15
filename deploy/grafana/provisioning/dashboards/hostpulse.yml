@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: hostpulse
+    orgId: 1
+    folder: hostpulse
+    type: file
+    disableDeletion: false
+    editable: false
+    options:
+      path: /var/lib/grafana/dashboards
