@@ -681,7 +681,7 @@ Tick a box in the same commit that completes the task.
 - [x] T5.1 systemd collector
 - [x] T6.1 HTTP and TCP probes with credentials from env
 - [x] T6.2 TLS expiry
-- [ ] T7.1 Gatherer
+- [x] T7.1 Gatherer
 - [ ] T8.1 Metric descriptors, names and lint
 - [ ] T8.2 Snapshot collector, label sanitising
 - [ ] T9.1 HTTP server
