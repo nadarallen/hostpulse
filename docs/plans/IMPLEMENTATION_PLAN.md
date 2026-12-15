@@ -49,7 +49,7 @@ Read first: [../ARCHITECTURE.md](../ARCHITECTURE.md), [../REQUIREMENTS.md](../RE
 - **Makefile targets:** `build` (`CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X …"` → `bin/hostpulse`),
   `test`, `race`, `vet`, `fmt` (fails if gofmt would change files), `lint`, `ci` (fmt+vet+lint+race),
   `run`, `check`, `docker`, `clean`. Version from `git describe --tags --always --dirty`, fallback `dev`.
-- **`.golangci.yml`:** golangci-lint v2 format (`version: "2"`). Linters: the `standard` set plus
+- **`.golangci.yml`:** golangci-lint **v2.5** (pinned; use the same version locally and in CI), v2 config format (`version: "2"`). Linters: the `standard` set plus
   `bodyclose`, `errorlint`, `gosec`, `misspell`, `noctx`, `revive`, `unconvert`, `unparam`,
   `usestdlibvars`, `copyloopvar`. Formatters: `gofmt`, `goimports`. Exclude `gosec` G304 (file paths
   from config) only in `internal/collector/host` with a comment explaining why.
@@ -65,7 +65,7 @@ Read first: [../ARCHITECTURE.md](../ARCHITECTURE.md), [../REQUIREMENTS.md](../RE
 - **Files:** `.github/workflows/ci.yml` (replace the placeholder)
 - **Behaviour:** on push to `main` and on pull requests; `permissions: contents: read`; jobs:
   1. `lint`: checkout, `actions/setup-go` with `go-version-file: go.mod`, gofmt check, `go vet`,
-     `golangci/golangci-lint-action` pinned to a specific v2.x release.
+     `golangci/golangci-lint-action` with `version: v2.5` (pinned; do not use `latest`).
   2. `test`: `go test -race -coverprofile=coverage.out ./...`, print total coverage.
   3. `build`: `CGO_ENABLED=0` build for `linux/amd64` and `linux/arm64` (matrix).
   4. `privacy`: `git grep -nE '/(home|Users)/[a-z][a-z0-9_-]+/'` excluding the workflow file itself must

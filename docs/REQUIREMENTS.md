@@ -64,3 +64,6 @@ reverse proxy), per-process metrics, GPU, disk I/O statistics, per-container net
 - 2026-12-15: Baseline for the implementation. Derived from the project brief and the QA review of a
   throwaway prototype (see [plans/LESSONS_FROM_PROTOTYPE.md](plans/LESSONS_FROM_PROTOTYPE.md)).
   IDs are stable from this version on.
+- 2026-12-16: Owner confirmed: network filesystems (`nfs`, `nfs4`, `cifs`, `smb3`) are opt-in, not in the
+  default `fs_types`; FR-20 (`tls_expiry_days`), the `hostpulse_probe_tls_verified` metric and the
+  `govulncheck` CI step stay in scope; golangci-lint is pinned to v2.5.
