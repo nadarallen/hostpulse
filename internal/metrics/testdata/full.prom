@@ -1,0 +1,136 @@
+# HELP hostpulse_build_info A metric with a constant '1' value labeled with version, commit, and go_version.
+# TYPE hostpulse_build_info gauge
+hostpulse_build_info{commit="abc123",go_version="go1.27.0",version="0.1.0"} 1
+# HELP hostpulse_collector_duration_seconds Duration of the last collector run in seconds.
+# TYPE hostpulse_collector_duration_seconds gauge
+hostpulse_collector_duration_seconds{collector="docker"} 0.05
+hostpulse_collector_duration_seconds{collector="host"} 0.02
+hostpulse_collector_duration_seconds{collector="probes"} 0.03
+hostpulse_collector_duration_seconds{collector="systemd"} 0.01
+# HELP hostpulse_collector_success 1 if the collector succeeded, 0 otherwise.
+# TYPE hostpulse_collector_success gauge
+hostpulse_collector_success{collector="docker"} 1
+hostpulse_collector_success{collector="host"} 1
+hostpulse_collector_success{collector="probes"} 1
+hostpulse_collector_success{collector="systemd"} 1
+# HELP hostpulse_cpu_seconds_total Seconds the CPU spent in each mode.
+# TYPE hostpulse_cpu_seconds_total counter
+hostpulse_cpu_seconds_total{mode="idle"} 200
+hostpulse_cpu_seconds_total{mode="user"} 10.5
+# HELP hostpulse_cpus Number of logical CPUs.
+# TYPE hostpulse_cpus gauge
+hostpulse_cpus 4
+# HELP hostpulse_docker_container_cpu_usage_seconds_total Total container CPU usage in seconds.
+# TYPE hostpulse_docker_container_cpu_usage_seconds_total counter
+hostpulse_docker_container_cpu_usage_seconds_total{image="nginx:1.27",name="web"} 12.5
+# HELP hostpulse_docker_container_memory_limit_bytes Container memory limit in bytes.
+# TYPE hostpulse_docker_container_memory_limit_bytes gauge
+hostpulse_docker_container_memory_limit_bytes{image="nginx:1.27",name="web"} 5.36870912e+08
+# HELP hostpulse_docker_container_memory_working_set_bytes Container memory working set in bytes.
+# TYPE hostpulse_docker_container_memory_working_set_bytes gauge
+hostpulse_docker_container_memory_working_set_bytes{image="nginx:1.27",name="web"} 1.048576e+07
+# HELP hostpulse_docker_container_oom_killed 1 if the container was OOM-killed, 0 otherwise.
+# TYPE hostpulse_docker_container_oom_killed gauge
+hostpulse_docker_container_oom_killed{image="nginx:1.27",name="web"} 0
+# HELP hostpulse_docker_container_restarts Container restart count reported by Docker.
+# TYPE hostpulse_docker_container_restarts gauge
+hostpulse_docker_container_restarts{image="nginx:1.27",name="web"} 1
+# HELP hostpulse_docker_container_state 1 if the container is currently in the given state, 0 otherwise.
+# TYPE hostpulse_docker_container_state gauge
+hostpulse_docker_container_state{image="nginx:1.27",name="web",state="created"} 0
+hostpulse_docker_container_state{image="nginx:1.27",name="web",state="dead"} 0
+hostpulse_docker_container_state{image="nginx:1.27",name="web",state="exited"} 0
+hostpulse_docker_container_state{image="nginx:1.27",name="web",state="paused"} 0
+hostpulse_docker_container_state{image="nginx:1.27",name="web",state="removing"} 0
+hostpulse_docker_container_state{image="nginx:1.27",name="web",state="restarting"} 0
+hostpulse_docker_container_state{image="nginx:1.27",name="web",state="running"} 1
+# HELP hostpulse_docker_container_unhealthy 1 if the container health status is unhealthy, 0 otherwise.
+# TYPE hostpulse_docker_container_unhealthy gauge
+hostpulse_docker_container_unhealthy{image="nginx:1.27",name="web"} 0
+# HELP hostpulse_docker_up 1 if the Docker daemon is reachable, 0 otherwise.
+# TYPE hostpulse_docker_up gauge
+hostpulse_docker_up 1
+# HELP hostpulse_filesystem_avail_bytes Filesystem space available to unprivileged users in bytes.
+# TYPE hostpulse_filesystem_avail_bytes gauge
+hostpulse_filesystem_avail_bytes{device="/dev/sda1",fstype="ext4",mountpoint="/"} 4000
+# HELP hostpulse_filesystem_free_bytes Filesystem free space in bytes.
+# TYPE hostpulse_filesystem_free_bytes gauge
+hostpulse_filesystem_free_bytes{device="/dev/sda1",fstype="ext4",mountpoint="/"} 5000
+# HELP hostpulse_filesystem_size_bytes Filesystem total size in bytes.
+# TYPE hostpulse_filesystem_size_bytes gauge
+hostpulse_filesystem_size_bytes{device="/dev/sda1",fstype="ext4",mountpoint="/"} 10000
+# HELP hostpulse_filesystem_stuck 1 if statfs timed out for the mountpoint, 0 otherwise.
+# TYPE hostpulse_filesystem_stuck gauge
+hostpulse_filesystem_stuck{mountpoint="/"} 0
+# HELP hostpulse_load1 1-minute load average.
+# TYPE hostpulse_load1 gauge
+hostpulse_load1 0.5
+# HELP hostpulse_load15 15-minute load average.
+# TYPE hostpulse_load15 gauge
+hostpulse_load15 0.2
+# HELP hostpulse_load5 5-minute load average.
+# TYPE hostpulse_load5 gauge
+hostpulse_load5 0.3
+# HELP hostpulse_memory_available_bytes Available memory in bytes.
+# TYPE hostpulse_memory_available_bytes gauge
+hostpulse_memory_available_bytes 4.096e+06
+# HELP hostpulse_memory_total_bytes Total physical memory in bytes.
+# TYPE hostpulse_memory_total_bytes gauge
+hostpulse_memory_total_bytes 8.192e+06
+# HELP hostpulse_network_receive_bytes_total Total bytes received by network interface.
+# TYPE hostpulse_network_receive_bytes_total counter
+hostpulse_network_receive_bytes_total{interface="eth0"} 1024
+# HELP hostpulse_network_receive_dropped_total Total received packets dropped by network interface.
+# TYPE hostpulse_network_receive_dropped_total counter
+hostpulse_network_receive_dropped_total{interface="eth0"} 2
+# HELP hostpulse_network_receive_errors_total Total receive errors by network interface.
+# TYPE hostpulse_network_receive_errors_total counter
+hostpulse_network_receive_errors_total{interface="eth0"} 1
+# HELP hostpulse_network_transmit_bytes_total Total bytes transmitted by network interface.
+# TYPE hostpulse_network_transmit_bytes_total counter
+hostpulse_network_transmit_bytes_total{interface="eth0"} 2048
+# HELP hostpulse_network_transmit_dropped_total Total transmitted packets dropped by network interface.
+# TYPE hostpulse_network_transmit_dropped_total counter
+hostpulse_network_transmit_dropped_total{interface="eth0"} 4
+# HELP hostpulse_network_transmit_errors_total Total transmit errors by network interface.
+# TYPE hostpulse_network_transmit_errors_total counter
+hostpulse_network_transmit_errors_total{interface="eth0"} 3
+# HELP hostpulse_probe_duration_seconds Probe execution duration in seconds.
+# TYPE hostpulse_probe_duration_seconds gauge
+hostpulse_probe_duration_seconds{name="site",target="https://example.com/",type="http"} 0.12
+# HELP hostpulse_probe_http_status_code HTTP status code returned by the probe.
+# TYPE hostpulse_probe_http_status_code gauge
+hostpulse_probe_http_status_code{name="site",target="https://example.com/"} 200
+# HELP hostpulse_probe_success 1 if the probe succeeded, 0 otherwise.
+# TYPE hostpulse_probe_success gauge
+hostpulse_probe_success{name="site",target="https://example.com/",type="http"} 1
+# HELP hostpulse_probe_tls_cert_expiry_timestamp_seconds Earliest TLS certificate expiry in the chain as Unix seconds.
+# TYPE hostpulse_probe_tls_cert_expiry_timestamp_seconds gauge
+hostpulse_probe_tls_cert_expiry_timestamp_seconds{name="site",target="https://example.com/"} 1.8e+09
+# HELP hostpulse_probe_tls_verified 1 if the TLS certificate chain was verified, 0 otherwise.
+# TYPE hostpulse_probe_tls_verified gauge
+hostpulse_probe_tls_verified{name="site",target="https://example.com/"} 1
+# HELP hostpulse_snapshot_success 1 if a snapshot is available, 0 otherwise.
+# TYPE hostpulse_snapshot_success gauge
+hostpulse_snapshot_success 1
+# HELP hostpulse_swap_free_bytes Free swap space in bytes.
+# TYPE hostpulse_swap_free_bytes gauge
+hostpulse_swap_free_bytes 1.048576e+06
+# HELP hostpulse_swap_total_bytes Total swap space in bytes.
+# TYPE hostpulse_swap_total_bytes gauge
+hostpulse_swap_total_bytes 2.097152e+06
+# HELP hostpulse_systemd_failed_units Number of failed systemd units.
+# TYPE hostpulse_systemd_failed_units gauge
+hostpulse_systemd_failed_units 1
+# HELP hostpulse_systemd_unit_failed 1 for each failed systemd unit.
+# TYPE hostpulse_systemd_unit_failed gauge
+hostpulse_systemd_unit_failed{unit="foo.service"} 1
+# HELP hostpulse_systemd_up 1 if systemd could be queried, 0 otherwise.
+# TYPE hostpulse_systemd_up gauge
+hostpulse_systemd_up 1
+# HELP hostpulse_temperature_celsius Thermal zone temperature in degrees Celsius.
+# TYPE hostpulse_temperature_celsius gauge
+hostpulse_temperature_celsius{type="acpitz",zone="thermal_zone0"} 45.5
+# HELP hostpulse_uptime_seconds Host uptime in seconds.
+# TYPE hostpulse_uptime_seconds gauge
+hostpulse_uptime_seconds 3600
