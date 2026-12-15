@@ -690,7 +690,7 @@ Tick a box in the same commit that completes the task.
 - [x] T11.1 Dockerfile
 - [x] T11.2 Compose stack, Prometheus and Grafana
 - [x] T12.1 goreleaser config
-- [ ] T12.2 Release workflow
+- [x] T12.2 Release workflow
 - [ ] T12.3 README, CHANGELOG and docs checks
 
 ## Requirement coverage
