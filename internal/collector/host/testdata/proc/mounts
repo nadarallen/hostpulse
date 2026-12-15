@@ -1,0 +1,6 @@
+/dev/sda1 / ext4 rw,relatime 0 0
+tmpfs /run tmpfs rw,nosuid,nodev,noexec,relatime 0 0
+/dev/sdb1 /mnt/my\040disk xfs rw,relatime 0 0
+/dev/sdc1 /mnt/data ext4 rw,relatime 0 0
+/dev/sdd1 /mnt/data btrfs rw,relatime 0 0
+nfs-server:/export /mnt/nfs nfs4 rw,relatime 0 0
