@@ -671,7 +671,7 @@ Tick a box in the same commit that completes the task.
 - [x] T1.1 Build tooling, lint config and build info
 - [x] T1.2 Full CI workflow
 - [x] T2.1 `config.Duration`
-- [ ] T2.2 Config structs, defaults, loading and validation
+- [x] T2.2 Config structs, defaults, loading and validation
 - [ ] T2.3 Data model and collector interface
 - [ ] T3.1 `/proc` parsers
 - [ ] T3.2 Mounts and thermal zones

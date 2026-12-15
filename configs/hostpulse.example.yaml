@@ -1,0 +1,97 @@
+# hostpulse example configuration.
+# All values shown below are the built-in defaults.
+
+# HTTP listen address (loopback by default for safe local exposure).
+listen: "127.0.0.1:9877"
+
+# Snapshot cache TTL; 0s disables caching.
+cache_ttl: 5s
+
+# Maximum time allowed per collector run; must be greater than host.statfs_timeout.
+collector_timeout: 15s
+
+log:
+  # Minimum log level: debug, info, warn, error.
+  level: info
+  # Output format: text or json.
+  format: text
+
+host:
+  enabled: true
+  proc_path: /proc
+  sys_path: /sys
+  # Optional prefix when host root is mounted into a container (e.g. /rootfs).
+  rootfs_path: ""
+  # Interface name patterns (path.Match syntax) excluded from network metrics.
+  exclude_interfaces:
+    - lo
+    - "veth*"
+    - "docker*"
+    - "br-*"
+  # Local filesystem types collected by default (network filesystems such as nfs/cifs are opt-in).
+  fs_types:
+    - ext2
+    - ext3
+    - ext4
+    - xfs
+    - btrfs
+    - vfat
+    - exfat
+    - ntfs
+    - ntfs3
+    - f2fs
+    - zfs
+    - fuseblk
+  # Per-mount timeout for statfs calls; must be less than collector_timeout.
+  statfs_timeout: 2s
+
+docker:
+  enabled: true
+  socket: /var/run/docker.sock
+  timeout: 10s
+  # When true, check fails with CRITICAL if Docker is unreachable.
+  required: false
+
+systemd:
+  enabled: false
+  systemctl_path: systemctl
+  timeout: 5s
+
+# HTTP(S) and TCP probes.
+# Example probe entries (all keys shown):
+# probes:
+#   - name: website
+#     type: http
+#     target: https://example.com/
+#     timeout: 5s
+#     expected_status: [200]
+#     insecure_skip_verify: false
+#     basic_auth:
+#       username: monitor
+#       password_env: WEBSITE_PASSWORD
+#   - name: api
+#     type: http
+#     target: https://api.example.com/health
+#     timeout: 5s
+#     bearer_token_env: API_TOKEN
+#   - name: postgres
+#     type: tcp
+#     target: "127.0.0.1:5432"
+#     timeout: 5s
+probes: []
+
+# Thresholds for `hostpulse check`; 0 disables a threshold level.
+thresholds:
+  memory_used_percent:
+    warn: 85
+    crit: 95
+  disk_used_percent:
+    warn: 80
+    crit: 90
+  load_per_cpu:
+    warn: 1.5
+    crit: 3
+  # Lower is worse for TLS expiry days.
+  tls_expiry_days:
+    warn: 14
+    crit: 7
