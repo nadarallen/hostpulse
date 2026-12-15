@@ -86,3 +86,24 @@ jobs:
 
       - name: Run govulncheck
         run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build container image
+        run: docker build --build-arg VERSION=${{ github.sha }} --build-arg COMMIT=${{ github.sha }} -t hostpulse:ci .
+
+      - name: Smoke test version
+        run: docker run --rm hostpulse:ci version
+
+      - name: Smoke test serve loopback listener
+        run: |
+          cid="$(docker run -d hostpulse:ci serve)"
+          trap 'docker rm -f "$cid" >/dev/null 2>&1 || true' EXIT
+          sleep 2
+          logs="$(docker logs "$cid" 2>&1)"
+          docker rm -f "$cid" >/dev/null 2>&1 || true
+          echo "$logs"
+          echo "$logs" | grep -q 'addr=127.0.0.1:9877'

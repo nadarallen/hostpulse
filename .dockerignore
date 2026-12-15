@@ -1,0 +1,12 @@
+.git/
+bin/
+dist/
+coverage.out
+coverage.html
+*.prof
+.env
+.env.*
+.idea/
+.vscode/
+*.swp
+.DS_Store

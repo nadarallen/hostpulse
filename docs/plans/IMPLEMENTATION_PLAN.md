@@ -687,7 +687,7 @@ Tick a box in the same commit that completes the task.
 - [x] T9.1 HTTP server
 - [x] T10.1 `check` evaluation and reports
 - [x] T10.2 `cmd/hostpulse`
-- [ ] T11.1 Dockerfile
+- [x] T11.1 Dockerfile
 - [ ] T11.2 Compose stack, Prometheus and Grafana
 - [ ] T12.1 goreleaser config
 - [ ] T12.2 Release workflow
