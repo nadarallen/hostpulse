@@ -8,41 +8,81 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  test:
+  lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
 
-      # Until milestone M1 lands there is no Go code, so the Go steps are skipped.
-      - name: detect Go sources
-        id: src
-        run: |
-          if [ -n "$(find . -name '*.go' -not -path './.git/*' -print -quit)" ]; then
-            echo "has_go=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_go=false" >> "$GITHUB_OUTPUT"
-            echo "No Go sources yet; skipping build, vet and test."
-          fi
-
-      - name: privacy check (no absolute home paths in the tree)
-        run: |
-          if git grep -nE '/(home|Users)/[a-z][a-z0-9_-]+/' -- ':!.github/workflows/ci.yml'; then
-            echo "Absolute home-directory paths found; remove them." && exit 1
-          fi
-
-      - name: gofmt
-        if: steps.src.outputs.has_go == 'true'
+      - name: Check formatting
         run: test -z "$(gofmt -l .)"
 
-      - name: vet
-        if: steps.src.outputs.has_go == 'true'
+      - name: Run go vet
         run: go vet ./...
 
-      - name: test
-        if: steps.src.outputs.has_go == 'true'
-        run: go test -race ./...
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.16.0
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Run tests with race detector
+        run: go test -race -coverprofile=coverage.out ./...
+
+      - name: Print total coverage
+        run: go tool cover -func=coverage.out | tail -1
+
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        goarch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Build packages (linux/${{ matrix.goarch }})
+        run: CGO_ENABLED=0 GOOS=linux GOARCH=${{ matrix.goarch }} go build -trimpath ./...
+
+  privacy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check for absolute home-directory paths
+        run: |
+          if git grep -nE '/(home|Users)/[a-z][a-z0-9_-]+/' -- ':!.github/workflows/ci.yml'; then
+            echo "Absolute home-directory paths found; remove them."
+            exit 1
+          fi
+
+  vuln:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Run govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
