@@ -3,113 +3,138 @@
 [![CI](https://github.com/nadarallen/hostpulse/actions/workflows/ci.yml/badge.svg)](https://github.com/nadarallen/hostpulse/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Status: architecture/planning — implementation in progress.**
-Nothing described below works yet. This repository currently holds the design, requirements and
-implementation plan. Features and examples are marked *planned*.
+**Status: v0.1.0** — implemented and verified locally.
 
-hostpulse is a planned single static Go binary that monitors a Linux host and its Docker containers,
-exposes the results as Prometheus metrics, ships a Grafana dashboard, and doubles as a one-shot health
-checker for cron jobs and CI.
+hostpulse is a single static Go binary for Linux (`amd64` and `arm64`, `CGO_ENABLED=0`) that monitors a Linux host, its Docker containers, optional failed systemd units, and HTTP(S)/TCP endpoints. One snapshot model drives the Prometheus `/metrics` endpoint, the `/api/v1/snapshot` JSON endpoint, and the one-shot `check` CLI.
 
-## The problem
+## Features
 
-On a single VPS, a homelab server or an edge box you usually want three things: host metrics, container
-health and "is my site up?" probes. Today that means running and wiring together node_exporter,
-cAdvisor and blackbox_exporter, and then writing shell scripts for cron alerts. That is a lot of moving
-parts for one machine.
-
-hostpulse aims to cover the common 80% in one small process with safe defaults. It is deliberately
-shallower than those specialised tools and is not meant to replace them at scale.
-
-## Who it is for
-
-- Operators of one or a few Linux machines (VPS, homelab, edge devices) running Docker.
-- People who want a `check` command with Nagios-style exit codes for cron, CI or a deployment gate.
-- Anyone already running Prometheus and Grafana who wants one more lightweight target.
-
-## Planned features
-
-| Area | Planned capability |
+| Area | Capability |
 |---|---|
-| Host | CPU time by mode, CPU count, load, memory and swap, filesystems, network counters, uptime, thermal zones — read directly from `/proc`, `/sys` and `statfs` |
-| Docker | Per-container state, health, restarts, OOM kills, exit code, CPU time and memory working set, via the Docker Engine API (read-only GET requests) |
-| systemd | Optional: list of failed units |
-| Probes | HTTP(S) and TCP checks with latency, status code and TLS certificate expiry (earliest in the chain, reported even when the handshake fails) |
-| Prometheus | `/metrics` endpoint that passes `promtool` lint; JSON snapshot at `/api/v1/snapshot` |
-| CLI | `hostpulse check` with exit codes 0 OK / 1 WARNING / 2 CRITICAL / 3 UNKNOWN, text or JSON output |
-| Robustness | Every collector has a timeout; a stale NFS mount or a hung Docker daemon cannot block scrapes or `check` |
-| Security | Listens on `127.0.0.1` by default (also in the container image); probe credentials come from environment variables and never appear in metrics, JSON or logs |
-| Packaging | Static binary for linux/amd64 and linux/arm64, distroless container image, compose stack with Prometheus and a provisioned Grafana dashboard |
+| Host | CPU time by mode, logical CPU count, load averages, memory and swap, filesystems, per-interface network counters, uptime, and thermal zones read from `/proc`, `/sys`, and `statfs` |
+| Docker | Per-container state, health, restart count, OOM-killed flag, exit code, CPU time, and memory working set via the Docker Engine API over a unix socket (GET requests only) |
+| systemd | Optional failed-unit reporting via `systemctl list-units --state=failed` |
+| Probes | Concurrent HTTP(S) and TCP checks with latency, HTTP status code, and earliest TLS certificate chain expiry (reported even on verification failures) |
+| Prometheus & API | `/metrics` (`promhttp` with `ContinueOnError` and UTF-8 label sanitization), `/healthz`, `/api/v1/snapshot` |
+| CLI | `serve`, `check` (Nagios-compatible exit codes `0` OK / `1` WARN / `2` CRIT / `3` UNKNOWN, text or `-json`), `validate`, `version`, `help` |
+| Robustness | Single-flight TTL snapshot cache (`cache_ttl: 0` disables caching), per-collector timeouts, and timeout-guarded `statfs` that remembers and skips hung mounts |
+| Packaging | Multi-stage non-root distroless `Dockerfile`, hardened `docker-compose.yml` with Prometheus and provisioned Grafana dashboard, GoReleaser v2 config |
 
-## Planned usage
-
-> *Planned* — these commands describe the intended interface (see
-> [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) §4.6). They do not work yet.
+## Usage
 
 ```sh
-# Run the exporter on loopback with built-in defaults
+# Run the exporter on loopback (127.0.0.1:9877) with built-in defaults
 hostpulse serve
 
-# Run with a config file and expose to a Prometheus server on another machine
+# Run with a config file and listen override
 hostpulse serve -config /etc/hostpulse/hostpulse.yaml -listen 0.0.0.0:9877
 
-# One-shot health check for cron or CI; exit code tells the result
+# One-shot health check for cron or CI; exit code tells the result (0/1/2/3)
 hostpulse check -config /etc/hostpulse/hostpulse.yaml -timeout 30s
-hostpulse check -json | jq .status
+hostpulse check -json
 
-# Validate a config file
-hostpulse validate -config hostpulse.yaml
+# Validate a YAML config file
+hostpulse validate -config configs/hostpulse.example.yaml
+
+# Print version metadata or CLI usage
+hostpulse version
+hostpulse help
 ```
 
-A planned configuration excerpt:
+See [configs/hostpulse.example.yaml](configs/hostpulse.example.yaml) for every configuration key and its default (`cache_ttl: 0` or `0s` disables caching; `host.fs_types` excludes network filesystems such as `nfs` and `cifs` unless explicitly opted in).
 
-```yaml
-listen: "127.0.0.1:9877"
-cache_ttl: 5s
-docker:
-  enabled: true
-  required: false
-probes:
-  - name: website
-    type: http
-    target: https://example.com/
-  - name: api
-    type: http
-    target: https://api.example.com/health
-    bearer_token_env: API_TOKEN      # secret read from the environment, never from the file
-  - name: postgres
-    type: tcp
-    target: "127.0.0.1:5432"
-thresholds:
-  disk_used_percent: {warn: 80, crit: 90}
-  tls_expiry_days:   {warn: 14, crit: 7}
-```
-
-A planned cron entry:
+Example cron entry:
 
 ```cron
 */5 * * * * hostpulse check -config /etc/hostpulse/hostpulse.yaml || logger -t hostpulse "health check failed"
 ```
+
+## Docker Compose stack
+
+A hardened Compose setup for hostpulse, Prometheus, and Grafana lives in [docker-compose.yml](docker-compose.yml):
+
+```sh
+export GRAFANA_ADMIN_PASSWORD="change-me"
+docker compose up -d
+```
+
+All services bind to `127.0.0.1` (`9877`, `9090`, `3000`) and Grafana refuses to start unless `GRAFANA_ADMIN_PASSWORD` is set.
+
+## Metrics
+
+All metrics exposed on `/metrics` (in addition to standard Go and process collectors):
+
+| Metric | Type | Labels |
+|---|---|---|
+| `hostpulse_build_info` | gauge | `version`, `commit`, `go_version` |
+| `hostpulse_snapshot_success` | gauge | — |
+| `hostpulse_collector_success` | gauge | `collector` |
+| `hostpulse_collector_duration_seconds` | gauge | `collector` |
+| `hostpulse_cpu_seconds_total` | counter | `mode` |
+| `hostpulse_cpus` | gauge | — |
+| `hostpulse_load1` | gauge | — |
+| `hostpulse_load5` | gauge | — |
+| `hostpulse_load15` | gauge | — |
+| `hostpulse_memory_total_bytes` | gauge | — |
+| `hostpulse_memory_available_bytes` | gauge | — |
+| `hostpulse_swap_total_bytes` | gauge | — |
+| `hostpulse_swap_free_bytes` | gauge | — |
+| `hostpulse_uptime_seconds` | gauge | — |
+| `hostpulse_filesystem_size_bytes` | gauge | `device`, `mountpoint`, `fstype` |
+| `hostpulse_filesystem_free_bytes` | gauge | `device`, `mountpoint`, `fstype` |
+| `hostpulse_filesystem_avail_bytes` | gauge | `device`, `mountpoint`, `fstype` |
+| `hostpulse_filesystem_stuck` | gauge | `mountpoint` |
+| `hostpulse_network_receive_bytes_total` | counter | `interface` |
+| `hostpulse_network_receive_errors_total` | counter | `interface` |
+| `hostpulse_network_receive_dropped_total` | counter | `interface` |
+| `hostpulse_network_transmit_bytes_total` | counter | `interface` |
+| `hostpulse_network_transmit_errors_total` | counter | `interface` |
+| `hostpulse_network_transmit_dropped_total` | counter | `interface` |
+| `hostpulse_temperature_celsius` | gauge | `zone`, `type` |
+| `hostpulse_docker_up` | gauge | — |
+| `hostpulse_docker_container_state` | gauge | `name`, `image`, `state` |
+| `hostpulse_docker_container_restarts` | gauge | `name`, `image` |
+| `hostpulse_docker_container_cpu_usage_seconds_total` | counter | `name`, `image` |
+| `hostpulse_docker_container_memory_working_set_bytes` | gauge | `name`, `image` |
+| `hostpulse_docker_container_memory_limit_bytes` | gauge | `name`, `image` |
+| `hostpulse_docker_container_unhealthy` | gauge | `name`, `image` |
+| `hostpulse_docker_container_oom_killed` | gauge | `name`, `image` |
+| `hostpulse_systemd_up` | gauge | — |
+| `hostpulse_systemd_failed_units` | gauge | — |
+| `hostpulse_systemd_unit_failed` | gauge | `unit` |
+| `hostpulse_probe_success` | gauge | `name`, `type`, `target` |
+| `hostpulse_probe_duration_seconds` | gauge | `name`, `type`, `target` |
+| `hostpulse_probe_http_status_code` | gauge | `name`, `target` |
+| `hostpulse_probe_tls_cert_expiry_timestamp_seconds` | gauge | `name`, `target` |
+| `hostpulse_probe_tls_verified` | gauge | `name`, `target` |
+
+## Security
+
+- **Loopback by default:** Both the binary and the [Dockerfile](Dockerfile) default to `127.0.0.1:9877`. Exposing hostpulse beyond loopback requires explicitly setting `listen` or `-listen` (or placing an authenticating reverse proxy in front of it).
+- **Docker socket privileges:** Mounting `/var/run/docker.sock:ro` does **not** restrict Docker Engine API access; read access to the Docker socket is effectively root-equivalent on the host. hostpulse only sends `GET` requests, and operators should disable `docker.enabled` where container metrics are not needed.
+- **Credentials via environment:** Probe secrets use `basic_auth.password_env` and `bearer_token_env`, never inline URL userinfo (`user:pass@` is rejected by validation). Probe targets are redacted to `scheme://host[:port]/path` and error strings are scrubbed before reaching metrics, JSON, `check` output, or logs.
+
+## Verification
+
+Verified locally before release:
+
+- `make ci` (`gofmt -l .`, `go vet ./...`, `golangci-lint run` v2.16.0, `go test -race ./...`) — 0 lint issues; all packages pass.
+- `make build && ./bin/hostpulse version && ./bin/hostpulse check -config configs/hostpulse.example.yaml` — builds static binary and evaluates live host/Docker metrics.
+- `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath ./...` — cross-compiles cleanly.
+- `docker build -t hostpulse:dev .` and `docker run --rm hostpulse:dev version` / `serve` — builds distroless non-root image and logs `addr=127.0.0.1:9877`.
+- `docker compose config -q` — fails without `GRAFANA_ADMIN_PASSWORD` and passes when set.
+- `GOTOOLCHAIN=local goreleaser check` and `goreleaser release --snapshot --clean` — produces `linux/amd64` and `linux/arm64` archives and `checksums.txt`.
+- `actionlint` and `govulncheck ./...` — clean (`No vulnerabilities found.`).
 
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md) — modules, data flow, interfaces, security model, layout.
 - [Requirements](docs/REQUIREMENTS.md) — functional and non-functional requirements with stable IDs.
 - [ADR 0001](docs/decisions/0001-architecture-and-dependencies.md) — snapshot architecture and dependency choices.
-- [Implementation plan](docs/plans/IMPLEMENTATION_PLAN.md) — ordered milestones, tasks and tests, with a progress checklist.
-- [Lessons from the prototype](docs/plans/LESSONS_FROM_PROTOTYPE.md) — review findings turned into must-avoid and must-test items.
-
-## Design principles
-
-- One data model feeds metrics, JSON and `check`, so they never disagree.
-- Two direct dependencies: `prometheus/client_golang` and `gopkg.in/yaml.v3`.
-- Linux only, no cgo, read-only access to the host.
-- Honest docs: features are marked planned until they are implemented and tested.
-
-## Contributing
-
-The work is tracked in [docs/plans/IMPLEMENTATION_PLAN.md](docs/plans/IMPLEMENTATION_PLAN.md).
-Contributor and coding-agent instructions are in [AGENTS.md](AGENTS.md).
+- [Implementation plan](docs/plans/IMPLEMENTATION_PLAN.md) — ordered milestones, tasks, and completion checklist.
+- [Lessons from the prototype](docs/plans/LESSONS_FROM_PROTOTYPE.md) — QA rules and regression tests.
+- [Changelog](CHANGELOG.md) — release history.
+- [Contributing](AGENTS.md) — contributor and coding-agent guidelines.
 
 ## License
 

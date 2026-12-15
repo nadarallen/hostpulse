@@ -2,12 +2,14 @@ package repocheck
 
 import (
 	"encoding/json"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 
@@ -15,7 +17,11 @@ import (
 	"github.com/nadarallen/hostpulse/internal/metrics"
 )
 
-var metricIdentRe = regexp.MustCompile(`hostpulse_[a-z0-9_]+`)
+var (
+	metricIdentRe  = regexp.MustCompile(`hostpulse_[a-z0-9_]+`)
+	mdLinkRe       = regexp.MustCompile(`\[[^\]]*\]\(([^)]+)\)`)
+	homePathTextRe = regexp.MustCompile(`/(home|Users)/[a-z]+/`)
+)
 
 func TestDockerfileDefaultIsLoopback(t *testing.T) {
 	t.Parallel()
@@ -165,5 +171,147 @@ func TestComposeNoLatestTags(t *testing.T) {
 		if !hasTag || tag == "" || tag == "latest" {
 			t.Errorf("service %q image %q must use a pinned non-latest tag", name, svc.Image)
 		}
+	}
+}
+
+func TestDocsLinksResolve(t *testing.T) {
+	t.Parallel()
+
+	root := filepath.Join("..", "..")
+	var mdFiles []string
+
+	rootEntries, err := os.ReadDir(root)
+	if err != nil {
+		t.Fatalf("ReadDir(%s): %v", root, err)
+	}
+	for _, entry := range rootEntries {
+		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".md") {
+			mdFiles = append(mdFiles, filepath.Join(root, entry.Name()))
+		}
+	}
+
+	err = filepath.WalkDir(filepath.Join(root, "docs"), func(p string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if !d.IsDir() && strings.HasSuffix(d.Name(), ".md") {
+			mdFiles = append(mdFiles, p)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("WalkDir(docs): %v", err)
+	}
+
+	for _, mdPath := range mdFiles {
+		// #nosec G304 -- markdown files enumerated from repository root and docs/.
+		data, err := os.ReadFile(mdPath)
+		if err != nil {
+			t.Fatalf("read %s: %v", mdPath, err)
+		}
+
+		dir := filepath.Dir(mdPath)
+		inFence := false
+		for line := range strings.SplitSeq(string(data), "\n") {
+			trimmed := strings.TrimSpace(line)
+			if strings.HasPrefix(trimmed, "```") {
+				inFence = !inFence
+				continue
+			}
+			if inFence {
+				continue
+			}
+
+			for _, match := range mdLinkRe.FindAllStringSubmatch(line, -1) {
+				target := strings.TrimSpace(match[1])
+				if target == "" || strings.HasPrefix(target, "#") ||
+					strings.HasPrefix(target, "http://") || strings.HasPrefix(target, "https://") ||
+					strings.HasPrefix(target, "mailto:") {
+					continue
+				}
+				filePart, _, _ := strings.Cut(target, "#")
+				if filePart == "" {
+					continue
+				}
+				resolved := filepath.Join(dir, filepath.FromSlash(filePart))
+				if _, err := os.Stat(resolved); err != nil {
+					t.Errorf("%s: broken link %q (resolved %s): %v", mdPath, target, resolved, err)
+				}
+			}
+		}
+	}
+}
+
+func TestReadmeMetricsMatchNames(t *testing.T) {
+	t.Parallel()
+
+	readmePath := filepath.Join("..", "..", "README.md")
+	// #nosec G304 -- constant relative path to repository README.md.
+	data, err := os.ReadFile(readmePath)
+	if err != nil {
+		t.Fatalf("read %s: %v", readmePath, err)
+	}
+
+	seen := make(map[string]struct{})
+	for _, name := range metricIdentRe.FindAllString(string(data), -1) {
+		seen[name] = struct{}{}
+	}
+
+	got := make([]string, 0, len(seen))
+	for name := range seen {
+		got = append(got, name)
+	}
+	slices.Sort(got)
+
+	if !slices.Equal(got, metrics.Names) {
+		t.Errorf("README metrics mismatch:\ngot:  %v\nwant: %v", got, metrics.Names)
+	}
+}
+
+func TestNoHomePathsInRepo(t *testing.T) {
+	t.Parallel()
+
+	repoRoot, err := os.OpenRoot(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatalf("OpenRoot: %v", err)
+	}
+	defer func() { _ = repoRoot.Close() }()
+
+	rootFS := repoRoot.FS()
+	err = fs.WalkDir(rootFS, ".", func(p string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if d.Name() == ".git" {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() {
+			switch d.Name() {
+			case "bin", "dist":
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+
+		data, err := fs.ReadFile(rootFS, p)
+		if err != nil {
+			return err
+		}
+		if !utf8.Valid(data) {
+			return nil
+		}
+		if loc := homePathTextRe.FindIndex(data); loc != nil {
+			t.Errorf("%s contains home-directory path %q", p, string(data[loc[0]:loc[1]]))
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("WalkDir: %v", err)
 	}
 }
