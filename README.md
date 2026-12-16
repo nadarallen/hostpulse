@@ -3,7 +3,7 @@
 [![CI](https://github.com/nadarallen/hostpulse/actions/workflows/ci.yml/badge.svg)](https://github.com/nadarallen/hostpulse/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Status: v0.1.0 (unreleased, pending tag)** — implemented and verified locally.
+**Status: v0.1.0 released** — see [Releases](https://github.com/nadarallen/hostpulse/releases).
 
 hostpulse is a single static Go binary for Linux (`amd64` and `arm64`, `CGO_ENABLED=0`) that monitors a Linux host, its Docker containers, optional failed systemd units, and HTTP(S)/TCP endpoints. One snapshot model drives the Prometheus `/metrics` endpoint, the `/api/v1/snapshot` JSON endpoint, and the one-shot `check` CLI.
 
