@@ -85,6 +85,66 @@ func TestUsageListsEveryFlag(t *testing.T) {
 	}
 }
 
+func TestUsageFlagSetsAreTheParsingFlagSets(t *testing.T) {
+	t.Parallel()
+
+	var usageBuf bytes.Buffer
+	usage(&usageBuf)
+	usageOut := usageBuf.String()
+
+	for _, cmd := range subcommands() {
+		fs := cmd.flags()
+		fs.VisitAll(func(f *flag.Flag) {
+			if !strings.Contains(cmd.argsSummary, "-"+f.Name) {
+				t.Errorf("subcommand %s argsSummary %q missing flag -%s", cmd.name, cmd.argsSummary, f.Name)
+			}
+		})
+
+		if cmd.name == "help" {
+			continue
+		}
+
+		// Verify the subcommand's actual parsing FlagSet rejects unknown flags.
+		var stdout, stderr bytes.Buffer
+		if code := run(context.Background(), []string{cmd.name, "-definitely-unknown-flag"}, &stdout, &stderr, deps{}); code != 3 {
+			t.Errorf("%s with unknown flag exited %d, want 3", cmd.name, code)
+		}
+
+		// Inspect the actual flags registered on the parsing FlagSet via -h.
+		stdout.Reset()
+		stderr.Reset()
+		if code := run(context.Background(), []string{cmd.name, "-h"}, &stdout, &stderr, deps{}); code != 0 {
+			t.Errorf("%s -h exited %d, want 0 (stderr=%q)", cmd.name, code, stderr.String())
+		}
+
+		definedInSubcommands := make(map[string]bool)
+		fs.VisitAll(func(f *flag.Flag) {
+			definedInSubcommands[f.Name] = true
+			if !strings.Contains(stderr.String(), "-"+f.Name) {
+				t.Errorf("%s parsing FlagSet (-h output) missing flag -%s", cmd.name, f.Name)
+			}
+		})
+
+		for line := range strings.SplitSeq(stderr.String(), "\n") {
+			trimmed := strings.TrimSpace(line)
+			if !strings.HasPrefix(trimmed, "-") {
+				continue
+			}
+			fields := strings.Fields(trimmed)
+			if len(fields) == 0 {
+				continue
+			}
+			flagName := strings.TrimPrefix(fields[0], "-")
+			if !definedInSubcommands[flagName] {
+				t.Errorf("%s parsing FlagSet defines flag -%s missing from subcommands()", cmd.name, flagName)
+			}
+			if !strings.Contains(usageOut, "-"+flagName) {
+				t.Errorf("usage() missing flag -%s from %s parsing FlagSet", flagName, cmd.name)
+			}
+		}
+	}
+}
+
 func TestVersion(t *testing.T) {
 	t.Parallel()
 

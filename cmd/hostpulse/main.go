@@ -45,6 +45,59 @@ func (d deps) gatherer(cfg config.Config, log *slog.Logger) snapshotter {
 	return gather.FromConfig(cfg, log)
 }
 
+type serveFlags struct {
+	fs     *flag.FlagSet
+	config *string
+	listen *string
+}
+
+func newServeFlags() serveFlags {
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	return serveFlags{
+		fs:     fs,
+		config: fs.String("config", "", "Path to YAML configuration file"),
+		listen: fs.String("listen", "", "HTTP listen address override"),
+	}
+}
+
+type checkFlags struct {
+	fs      *flag.FlagSet
+	config  *string
+	jsonOut *bool
+	timeout *time.Duration
+}
+
+func newCheckFlags() checkFlags {
+	fs := flag.NewFlagSet("check", flag.ContinueOnError)
+	return checkFlags{
+		fs:      fs,
+		config:  fs.String("config", "", "Path to YAML configuration file"),
+		jsonOut: fs.Bool("json", false, "Print report as JSON"),
+		timeout: fs.Duration("timeout", defaultCheckTimeout, "Maximum time to wait for snapshot gather"),
+	}
+}
+
+type validateFlags struct {
+	fs     *flag.FlagSet
+	config *string
+}
+
+func newValidateFlags() validateFlags {
+	fs := flag.NewFlagSet("validate", flag.ContinueOnError)
+	return validateFlags{
+		fs:     fs,
+		config: fs.String("config", "", "Path to YAML configuration file (required)"),
+	}
+}
+
+func newVersionFlags() *flag.FlagSet {
+	return flag.NewFlagSet("version", flag.ContinueOnError)
+}
+
+func newHelpFlags() *flag.FlagSet {
+	return flag.NewFlagSet("help", flag.ContinueOnError)
+}
+
 type subcommand struct {
 	name        string
 	argsSummary string
@@ -58,50 +111,31 @@ func subcommands() []subcommand {
 			name:        "serve",
 			argsSummary: "[-config FILE] [-listen ADDR]",
 			description: "Run the Prometheus exporter and snapshot HTTP server",
-			flags: func() *flag.FlagSet {
-				fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-				fs.String("config", "", "Path to YAML configuration file")
-				fs.String("listen", "", "HTTP listen address override")
-				return fs
-			},
+			flags:       func() *flag.FlagSet { return newServeFlags().fs },
 		},
 		{
 			name:        "check",
 			argsSummary: "[-config FILE] [-json] [-timeout DURATION]",
 			description: "Run all enabled collectors once and evaluate health thresholds",
-			flags: func() *flag.FlagSet {
-				fs := flag.NewFlagSet("check", flag.ContinueOnError)
-				fs.String("config", "", "Path to YAML configuration file")
-				fs.Bool("json", false, "Print report as JSON")
-				fs.Duration("timeout", defaultCheckTimeout, "Maximum time to wait for snapshot gather")
-				return fs
-			},
+			flags:       func() *flag.FlagSet { return newCheckFlags().fs },
 		},
 		{
 			name:        "validate",
 			argsSummary: "-config FILE",
 			description: "Validate a YAML configuration file and exit",
-			flags: func() *flag.FlagSet {
-				fs := flag.NewFlagSet("validate", flag.ContinueOnError)
-				fs.String("config", "", "Path to YAML configuration file (required)")
-				return fs
-			},
+			flags:       func() *flag.FlagSet { return newValidateFlags().fs },
 		},
 		{
 			name:        "version",
 			argsSummary: "",
 			description: "Print version, commit, and Go runtime version",
-			flags: func() *flag.FlagSet {
-				return flag.NewFlagSet("version", flag.ContinueOnError)
-			},
+			flags:       newVersionFlags,
 		},
 		{
 			name:        "help",
 			argsSummary: "",
 			description: "Show this usage information",
-			flags: func() *flag.FlagSet {
-				return flag.NewFlagSet("help", flag.ContinueOnError)
-			},
+			flags:       newHelpFlags,
 		},
 	}
 }
@@ -192,24 +226,22 @@ func newLogger(cfg config.Log, w io.Writer) *slog.Logger {
 }
 
 func runServe(ctx context.Context, args []string, stderr io.Writer, d deps) int {
-	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	configPath := fs.String("config", "", "Path to YAML configuration file")
-	listenAddr := fs.String("listen", "", "HTTP listen address override")
-	if code, ok := parseSubcommandFlags(fs, args, stderr); !ok {
+	flags := newServeFlags()
+	if code, ok := parseSubcommandFlags(flags.fs, args, stderr); !ok {
 		return code
 	}
 
-	cfg, err := loadConfig(*configPath)
+	cfg, err := loadConfig(*flags.config)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, err)
 		return exitUnknown
 	}
-	if *listenAddr != "" {
-		if _, _, err := net.SplitHostPort(*listenAddr); err != nil {
-			_, _ = fmt.Fprintf(stderr, "serve: invalid -listen %q: %v\n", *listenAddr, err)
+	if *flags.listen != "" {
+		if _, _, err := net.SplitHostPort(*flags.listen); err != nil {
+			_, _ = fmt.Fprintf(stderr, "serve: invalid -listen %q: %v\n", *flags.listen, err)
 			return exitUnknown
 		}
-		cfg.Listen = *listenAddr
+		cfg.Listen = *flags.listen
 	}
 
 	log := newLogger(cfg.Log, stderr)
@@ -223,20 +255,17 @@ func runServe(ctx context.Context, args []string, stderr io.Writer, d deps) int 
 }
 
 func runCheck(ctx context.Context, args []string, stdout, stderr io.Writer, d deps) int {
-	fs := flag.NewFlagSet("check", flag.ContinueOnError)
-	configPath := fs.String("config", "", "Path to YAML configuration file")
-	jsonOut := fs.Bool("json", false, "Print report as JSON")
-	timeout := fs.Duration("timeout", defaultCheckTimeout, "Maximum time to wait for snapshot gather")
-	if code, ok := parseSubcommandFlags(fs, args, stderr); !ok {
+	flags := newCheckFlags()
+	if code, ok := parseSubcommandFlags(flags.fs, args, stderr); !ok {
 		return code
 	}
 
-	if *timeout <= 0 {
+	if *flags.timeout <= 0 {
 		_, _ = fmt.Fprintln(stderr, "check: -timeout must be > 0")
 		return exitUnknown
 	}
 
-	cfg, err := loadConfig(*configPath)
+	cfg, err := loadConfig(*flags.config)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, err)
 		return exitUnknown
@@ -245,14 +274,14 @@ func runCheck(ctx context.Context, args []string, stdout, stderr io.Writer, d de
 	log := newLogger(cfg.Log, stderr)
 	g := d.gatherer(cfg, log)
 
-	checkCtx, cancel := context.WithTimeout(ctx, *timeout)
+	checkCtx, cancel := context.WithTimeout(ctx, *flags.timeout)
 	defer cancel()
 
 	snap, err := g.Snapshot(checkCtx)
 	if err != nil {
 		if errors.Is(err, context.DeadlineExceeded) {
-			msg := fmt.Sprintf("timed out after %s", *timeout)
-			if *jsonOut {
+			msg := fmt.Sprintf("timed out after %s", *flags.timeout)
+			if *flags.jsonOut {
 				rep := check.Report{
 					Status:  check.Unknown,
 					Results: []check.Result{{Name: "check", Status: check.Unknown, Message: msg}},
@@ -268,7 +297,7 @@ func runCheck(ctx context.Context, args []string, stdout, stderr io.Writer, d de
 	}
 
 	rep := check.Evaluate(snap, cfg, time.Now())
-	if *jsonOut {
+	if *flags.jsonOut {
 		if err := rep.WriteJSON(stdout); err != nil {
 			_, _ = fmt.Fprintf(stderr, "write json report: %v\n", err)
 			return exitUnknown
@@ -283,27 +312,25 @@ func runCheck(ctx context.Context, args []string, stdout, stderr io.Writer, d de
 }
 
 func runValidate(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("validate", flag.ContinueOnError)
-	configPath := fs.String("config", "", "Path to YAML configuration file (required)")
-	if code, ok := parseSubcommandFlags(fs, args, stderr); !ok {
+	flags := newValidateFlags()
+	if code, ok := parseSubcommandFlags(flags.fs, args, stderr); !ok {
 		return code
 	}
 
-	if *configPath == "" {
+	if *flags.config == "" {
 		_, _ = fmt.Fprintln(stderr, "validate: -config is required")
 		return exitUnknown
 	}
-	if _, err := config.Load(*configPath); err != nil {
+	if _, err := config.Load(*flags.config); err != nil {
 		_, _ = fmt.Fprintln(stderr, err)
 		return exitUnknown
 	}
-	_, _ = fmt.Fprintf(stdout, "config %s is valid\n", *configPath)
+	_, _ = fmt.Fprintf(stdout, "config %s is valid\n", *flags.config)
 	return exitOK
 }
 
 func runVersion(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("version", flag.ContinueOnError)
-	if code, ok := parseSubcommandFlags(fs, args, stderr); !ok {
+	if code, ok := parseSubcommandFlags(newVersionFlags(), args, stderr); !ok {
 		return code
 	}
 	_, _ = fmt.Fprintln(stdout, buildinfo.Get().String())
