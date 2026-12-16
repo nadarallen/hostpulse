@@ -60,6 +60,8 @@ docker compose up -d
 
 All services bind to `127.0.0.1` (`9877`, `9090`, `3000`) and Grafana refuses to start unless `GRAFANA_ADMIN_PASSWORD` is set.
 
+In container deployments, `host.rootfs_path` in [deploy/hostpulse.compose.yaml](deploy/hostpulse.compose.yaml) (`/host`) must match the host-root bind mount target in [docker-compose.yml](docker-compose.yml) (`- /:/host:ro,rslave`).
+
 ## Metrics
 
 All metrics exposed on `/metrics` (in addition to standard Go and process collectors):

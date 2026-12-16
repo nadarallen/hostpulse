@@ -179,7 +179,7 @@ func (c *Collector) collectCPU(ctx context.Context) (model.CPU, error) {
 func (c *Collector) collectFilesystems(ctx context.Context) ([]model.Filesystem, error) {
 	filesystems := []model.Filesystem{}
 
-	mountBytes, err := os.ReadFile(filepath.Join(c.cfg.ProcPath, "mounts"))
+	mountBytes, err := readMountsFile(c.cfg.ProcPath)
 	if err != nil {
 		return filesystems, nil
 	}
@@ -253,6 +253,15 @@ func (c *Collector) collectFilesystems(ctx context.Context) ([]model.Filesystem,
 	}
 
 	return filesystems, nil
+}
+
+// readMountsFile prefers PID 1's mount namespace (<proc>/1/mounts) so containerized runs
+// with a host /proc mount see host mounts instead of the container's own /proc/self/mounts.
+func readMountsFile(procPath string) ([]byte, error) {
+	if data, err := os.ReadFile(filepath.Join(procPath, "1", "mounts")); err == nil {
+		return data, nil
+	}
+	return os.ReadFile(filepath.Join(procPath, "mounts"))
 }
 
 func sleepContext(ctx context.Context, d time.Duration) error {

@@ -270,3 +270,124 @@ func TestCollectMissingRequiredProcFails(t *testing.T) {
 		t.Fatal("expected error when /proc/stat is missing")
 	}
 }
+
+func setupTempProc(t *testing.T, procMounts, pid1Mounts string) string {
+	t.Helper()
+	dir := t.TempDir()
+	statData := readFixture(t, filepath.Join("proc", "stat"))
+	if err := os.WriteFile(filepath.Join(dir, "stat"), statData, 0o600); err != nil {
+		t.Fatalf("write stat: %v", err)
+	}
+	memData := readFixture(t, filepath.Join("proc", "meminfo"))
+	if err := os.WriteFile(filepath.Join(dir, "meminfo"), memData, 0o600); err != nil {
+		t.Fatalf("write meminfo: %v", err)
+	}
+	if procMounts != "" {
+		if err := os.WriteFile(filepath.Join(dir, "mounts"), []byte(procMounts), 0o600); err != nil {
+			t.Fatalf("write mounts: %v", err)
+		}
+	}
+	if pid1Mounts != "" {
+		if err := os.MkdirAll(filepath.Join(dir, "1"), 0o750); err != nil {
+			t.Fatalf("mkdir 1: %v", err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "1", "mounts"), []byte(pid1Mounts), 0o600); err != nil {
+			t.Fatalf("write 1/mounts: %v", err)
+		}
+	}
+	return dir
+}
+
+func TestCollectReadsPID1Mounts(t *testing.T) {
+	t.Parallel()
+
+	procDir := setupTempProc(
+		t,
+		"/dev/sda1 /container-only ext4 rw,relatime 0 0\n",
+		"/dev/nvme0n1p1 / ext4 rw,relatime 0 0\n/dev/nvme0n1p2 /var ext4 rw,relatime 0 0\n",
+	)
+
+	cfg := testHostConfig(t)
+	cfg.ProcPath = procDir
+	c := New(cfg)
+	c.sampleDelay = 0
+	c.statfs = func(string) (FSStats, error) {
+		return FSStats{Size: 1000, Free: 500, Avail: 400}, nil
+	}
+
+	var snap model.Snapshot
+	if err := c.Collect(context.Background(), &snap); err != nil {
+		t.Fatalf("Collect failed: %v", err)
+	}
+	if len(snap.Host.Filesystems) != 2 {
+		t.Fatalf("len(Filesystems) = %d, want 2 (%+v)", len(snap.Host.Filesystems), snap.Host.Filesystems)
+	}
+	if snap.Host.Filesystems[0].Mountpoint != "/" || snap.Host.Filesystems[1].Mountpoint != "/var" {
+		t.Errorf("unexpected filesystems from 1/mounts: %+v", snap.Host.Filesystems)
+	}
+}
+
+func TestCollectUsesPID1MountsWhenPresent(t *testing.T) {
+	t.Parallel()
+
+	// proc/mounts lists "/host" (container view); proc/1/mounts lists "/" (host view).
+	// With RootfsPath "/host", statfs must be called with "/host" (not "/host/host").
+	procDir := setupTempProc(
+		t,
+		"/dev/nvme0n1p2 /host ext4 rw,relatime 0 0\n",
+		"/dev/nvme0n1p2 / ext4 rw,relatime 0 0\n/dev/nvme0n1p3 /home ext4 rw,relatime 0 0\n",
+	)
+
+	cfg := testHostConfig(t)
+	cfg.ProcPath = procDir
+	cfg.RootfsPath = "/host"
+
+	var seenPaths []string
+	c := New(cfg)
+	c.sampleDelay = 0
+	c.statfs = func(path string) (FSStats, error) {
+		seenPaths = append(seenPaths, path)
+		return FSStats{Size: 1000, Free: 500, Avail: 400}, nil
+	}
+
+	var snap model.Snapshot
+	if err := c.Collect(context.Background(), &snap); err != nil {
+		t.Fatalf("Collect failed: %v", err)
+	}
+	if len(seenPaths) != 2 || seenPaths[0] != "/host" || seenPaths[1] != "/host/home" {
+		t.Fatalf("statfs paths = %v, want [/host /host/home]", seenPaths)
+	}
+	if len(snap.Host.Filesystems) != 2 || snap.Host.Filesystems[0].Mountpoint != "/" || snap.Host.Filesystems[1].Mountpoint != "/home" {
+		t.Errorf("filesystems = %+v, want / and /home", snap.Host.Filesystems)
+	}
+}
+
+func TestCollectFallsBackToProcMountsWhenPID1Unreadable(t *testing.T) {
+	t.Parallel()
+
+	procDir := setupTempProc(
+		t,
+		"/dev/sda1 / ext4 rw,relatime 0 0\n",
+		"",
+	)
+	// Make <proc>/1/mounts a directory so reading it fails regardless of UID.
+	if err := os.MkdirAll(filepath.Join(procDir, "1", "mounts"), 0o750); err != nil {
+		t.Fatalf("mkdir 1/mounts: %v", err)
+	}
+
+	cfg := testHostConfig(t)
+	cfg.ProcPath = procDir
+	c := New(cfg)
+	c.sampleDelay = 0
+	c.statfs = func(string) (FSStats, error) {
+		return FSStats{Size: 1000, Free: 500, Avail: 400}, nil
+	}
+
+	var snap model.Snapshot
+	if err := c.Collect(context.Background(), &snap); err != nil {
+		t.Fatalf("Collect failed: %v", err)
+	}
+	if len(snap.Host.Filesystems) != 1 || snap.Host.Filesystems[0].Mountpoint != "/" {
+		t.Errorf("filesystems = %+v, want fallback to mounts [/]", snap.Host.Filesystems)
+	}
+}
