@@ -27,7 +27,7 @@ func (c Config) Validate() error {
 	errs = append(errs, c.validateDurations()...)
 	errs = append(errs, c.Log.validate()...)
 	errs = append(errs, c.Host.validate()...)
-	errs = append(errs, validateProbes(c.Probes)...)
+	errs = append(errs, validateProbes(c.Probes, c.CollectorTimeout)...)
 	errs = append(errs, c.Thresholds.validate()...)
 
 	return errors.Join(errs...)
@@ -60,6 +60,16 @@ func validatePort(portStr string) error {
 	return nil
 }
 
+func validateSubTimeout(key string, sub, collectorTimeout Duration) []error {
+	if sub <= 0 {
+		return []error{fmt.Errorf("%s: must be > 0", key)}
+	}
+	if collectorTimeout > 0 && sub >= collectorTimeout {
+		return []error{fmt.Errorf("%s: %s must be less than collector_timeout (%s)", key, sub, collectorTimeout)}
+	}
+	return nil
+}
+
 func (c Config) validateDurations() []error {
 	var errs []error
 	if c.CacheTTL < 0 {
@@ -68,18 +78,9 @@ func (c Config) validateDurations() []error {
 	if c.CollectorTimeout <= 0 {
 		errs = append(errs, errors.New("collector_timeout: must be > 0"))
 	}
-	if c.Host.StatfsTimeout <= 0 {
-		errs = append(errs, errors.New("host.statfs_timeout: must be > 0"))
-	}
-	if c.CollectorTimeout > 0 && c.Host.StatfsTimeout > 0 && c.Host.StatfsTimeout >= c.CollectorTimeout {
-		errs = append(errs, fmt.Errorf("host.statfs_timeout: %s must be less than collector_timeout (%s)", c.Host.StatfsTimeout, c.CollectorTimeout))
-	}
-	if c.Docker.Timeout <= 0 {
-		errs = append(errs, errors.New("docker.timeout: must be > 0"))
-	}
-	if c.Systemd.Timeout <= 0 {
-		errs = append(errs, errors.New("systemd.timeout: must be > 0"))
-	}
+	errs = append(errs, validateSubTimeout("host.statfs_timeout", c.Host.StatfsTimeout, c.CollectorTimeout)...)
+	errs = append(errs, validateSubTimeout("docker.timeout", c.Docker.Timeout, c.CollectorTimeout)...)
+	errs = append(errs, validateSubTimeout("systemd.timeout", c.Systemd.Timeout, c.CollectorTimeout)...)
 	return errs
 }
 
@@ -108,7 +109,7 @@ func (h Host) validate() []error {
 	return errs
 }
 
-func validateProbes(probes []Probe) []error {
+func validateProbes(probes []Probe, collectorTimeout Duration) []error {
 	var errs []error
 	seen := make(map[string]struct{}, len(probes))
 
@@ -125,9 +126,7 @@ func validateProbes(probes []Probe) []error {
 			seen[p.Name] = struct{}{}
 		}
 
-		if p.Timeout <= 0 {
-			errs = append(errs, fmt.Errorf("%s.timeout: must be > 0", prefix))
-		}
+		errs = append(errs, validateSubTimeout(prefix+".timeout", p.Timeout, collectorTimeout)...)
 
 		switch p.Type {
 		case "http":

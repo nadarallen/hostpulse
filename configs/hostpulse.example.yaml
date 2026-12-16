@@ -7,7 +7,7 @@ listen: "127.0.0.1:9877"
 # Snapshot cache TTL; 0s disables caching.
 cache_ttl: 5s
 
-# Maximum time allowed per collector run; must be greater than host.statfs_timeout.
+# Maximum time allowed per collector run; must be greater than sub-timeouts (statfs, docker, systemd, probes).
 collector_timeout: 15s
 
 log:

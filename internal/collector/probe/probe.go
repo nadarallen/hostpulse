@@ -15,7 +15,6 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/nadarallen/hostpulse/internal/buildinfo"
@@ -48,6 +47,8 @@ func (c *Collector) Name() string {
 
 // Collect runs all configured probes concurrently and populates s.Probes.
 // Individual probe failures are recorded on each Probe item and do not fail Collect.
+// When ctx ends before all probes finish, completed probe results are preserved and
+// unfinished probes are marked failed with "timed out".
 func (c *Collector) Collect(ctx context.Context, s *model.Snapshot) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -57,21 +58,66 @@ func (c *Collector) Collect(ctx context.Context, s *model.Snapshot) error {
 		return nil
 	}
 
+	type probeOutcome struct {
+		idx     int
+		res     model.Probe
+		ctxDone bool
+	}
+
+	start := time.Now()
 	results := make([]model.Probe, len(c.probes))
-	var wg sync.WaitGroup
+	done := make([]bool, len(c.probes))
+	ch := make(chan probeOutcome, len(c.probes))
 
 	for i, p := range c.probes {
-		wg.Add(1)
 		go func(idx int, cfg config.Probe) {
-			defer wg.Done()
-			results[idx] = Run(ctx, cfg, c.getenv)
+			res := Run(ctx, cfg, c.getenv)
+			ch <- probeOutcome{idx: idx, res: res, ctxDone: ctx.Err() != nil}
 		}(i, p)
 	}
 
-	wg.Wait()
+	remaining := len(c.probes)
+waitLoop:
+	for remaining > 0 {
+		select {
+		case out := <-ch:
+			if out.ctxDone && !out.res.Success {
+				out.res.Error = "timed out"
+			}
+			results[out.idx] = out.res
+			done[out.idx] = true
+			remaining--
+		case <-ctx.Done():
+			break waitLoop
+		}
+	}
 
-	if err := ctx.Err(); err != nil {
-		return err
+drainLoop:
+	for {
+		select {
+		case out := <-ch:
+			if out.ctxDone && !out.res.Success {
+				out.res.Error = "timed out"
+			}
+			results[out.idx] = out.res
+			done[out.idx] = true
+		default:
+			break drainLoop
+		}
+	}
+
+	elapsed := time.Since(start).Seconds()
+	for i, p := range c.probes {
+		if !done[i] {
+			results[i] = model.Probe{
+				Name:            p.Name,
+				Type:            p.Type,
+				Target:          p.DisplayTarget(),
+				DurationSeconds: elapsed,
+				Success:         false,
+				Error:           "timed out",
+			}
+		}
 	}
 
 	s.Probes = results

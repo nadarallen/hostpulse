@@ -293,3 +293,46 @@ func TestValidateThresholdsZeroAndNonFinite(t *testing.T) {
 		t.Errorf("error %q missing threshold field paths", msg)
 	}
 }
+
+func TestValidateProbeTimeoutBelowCollectorTimeout(t *testing.T) {
+	t.Parallel()
+
+	cfg := Default()
+	cfg.CollectorTimeout = Duration(5 * time.Second)
+	cfg.Docker.Timeout = Duration(5 * time.Second)
+	cfg.Systemd.Timeout = Duration(6 * time.Second)
+	cfg.Probes = []Probe{
+		{
+			Name:    "eq",
+			Type:    "tcp",
+			Target:  "127.0.0.1:80",
+			Timeout: Duration(5 * time.Second),
+		},
+		{
+			Name:    "gt",
+			Type:    "tcp",
+			Target:  "127.0.0.1:81",
+			Timeout: Duration(10 * time.Second),
+		},
+		{
+			Name:    "ok",
+			Type:    "tcp",
+			Target:  "127.0.0.1:82",
+			Timeout: Duration(4 * time.Second),
+		},
+	}
+
+	err := cfg.Validate()
+	if err == nil {
+		t.Fatal("expected error when sub-timeouts >= collector_timeout, got nil")
+	}
+	msg := err.Error()
+	for _, wantKey := range []string{"docker.timeout", "systemd.timeout", "probes[0].timeout", "probes[1].timeout"} {
+		if !strings.Contains(msg, wantKey) {
+			t.Errorf("error %q missing %q", msg, wantKey)
+		}
+	}
+	if strings.Contains(msg, "probes[2].timeout") {
+		t.Errorf("error %q unexpectedly flagged valid probes[2].timeout", msg)
+	}
+}

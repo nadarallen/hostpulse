@@ -390,3 +390,60 @@ func TestHTTPProbeRedirectLimit(t *testing.T) {
 		t.Fatalf("res = %+v, want redirect limit error", res)
 	}
 }
+
+func TestCollectReturnsPartialResultsOnCtxDone(t *testing.T) {
+	t.Parallel()
+
+	// Closed port -> fails immediately with connection refused.
+	var lc net.ListenConfig
+	ln, err := lc.Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	closedAddr := ln.Addr().String()
+	_ = ln.Close()
+
+	// Slow HTTP server that blocks past ctx deadline.
+	release := make(chan struct{})
+	defer close(release)
+	slowSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer slowSrv.Close()
+
+	c := New([]config.Probe{
+		{
+			Name:    "refused",
+			Type:    "tcp",
+			Target:  closedAddr,
+			Timeout: config.Duration(5 * time.Second),
+		},
+		{
+			Name:    "slow",
+			Type:    "http",
+			Target:  slowSrv.URL,
+			Timeout: config.Duration(5 * time.Second),
+		},
+	})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+
+	var snap model.Snapshot
+	if err := c.Collect(ctx, &snap); err != nil {
+		t.Fatalf("Collect returned error %v, want nil with partial results", err)
+	}
+	if len(snap.Probes) != 2 {
+		t.Fatalf("len(snap.Probes) = %d, want 2 (%+v)", len(snap.Probes), snap.Probes)
+	}
+	if snap.Probes[0].Success || snap.Probes[0].Error == "" || snap.Probes[0].Error == "timed out" {
+		t.Errorf("Probes[0] (refused) = %+v, want immediate connection error preserved", snap.Probes[0])
+	}
+	if snap.Probes[1].Success || snap.Probes[1].Error != "timed out" {
+		t.Errorf("Probes[1] (slow) = %+v, want Success=false Error=\"timed out\"", snap.Probes[1])
+	}
+}
