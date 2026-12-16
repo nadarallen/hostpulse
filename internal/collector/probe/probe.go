@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -218,11 +219,24 @@ func runHTTP(ctx context.Context, p config.Probe, getenv func(string) (string, b
 	}
 	defer tr.CloseIdleConnections()
 
+	hasAuth := p.BasicAuth != nil || p.BearerTokenEnv != ""
 	client := &http.Client{
 		Transport: tr,
-		CheckRedirect: func(_ *http.Request, via []*http.Request) error {
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) > maxRedirects {
 				return fmt.Errorf("stopped after %d redirects", maxRedirects)
+			}
+			if len(via) > 0 {
+				orig := via[0].URL
+				prev := via[len(via)-1].URL
+				if strings.EqualFold(prev.Scheme, "https") && !strings.EqualFold(req.URL.Scheme, "https") {
+					req.Header.Del("Authorization")
+					return errors.New("refused redirect from https to http")
+				}
+				if hasAuth && !strings.EqualFold(req.URL.Host, orig.Host) {
+					req.Header.Del("Authorization")
+					return errors.New("refused cross-host redirect with credentials")
+				}
 			}
 			return nil
 		},

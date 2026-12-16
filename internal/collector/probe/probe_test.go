@@ -2,6 +2,8 @@ package probe
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"fmt"
 	"net"
 	"net/http"
@@ -445,5 +447,100 @@ func TestCollectReturnsPartialResultsOnCtxDone(t *testing.T) {
 	}
 	if snap.Probes[1].Success || snap.Probes[1].Error != "timed out" {
 		t.Errorf("Probes[1] (slow) = %+v, want Success=false Error=\"timed out\"", snap.Probes[1])
+	}
+}
+
+func TestProbeCredentialsNotSentOnHTTPSDowngradeRedirect(t *testing.T) {
+	t.Parallel()
+
+	var plainGotAuth atomic.Value
+	plainGotAuth.Store("")
+	plainSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		plainGotAuth.Store(r.Header.Get("Authorization"))
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer plainSrv.Close()
+
+	now := time.Now().Truncate(time.Second)
+	rootCert, rootKey, _ := genCert(t, "Test Root", now.Add(-time.Hour), now.Add(24*time.Hour), true, nil, nil)
+	_, leafKey, leafDER := genCert(t, "Leaf", now.Add(-time.Hour), now.Add(24*time.Hour), false, rootCert, rootKey)
+	pool := x509.NewCertPool()
+	pool.AddCert(rootCert)
+
+	tlsSrv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, plainSrv.URL+"/downgraded", http.StatusFound)
+	}))
+	tlsSrv.TLS = &tls.Config{
+		MinVersion: tls.VersionTLS12,
+		Certificates: []tls.Certificate{{
+			Certificate: [][]byte{leafDER},
+			PrivateKey:  leafKey,
+		}},
+	}
+	tlsSrv.StartTLS()
+	defer tlsSrv.Close()
+
+	getenv := func(k string) (string, bool) {
+		if k == "API_TOKEN" {
+			return "tok123", true
+		}
+		return "", false
+	}
+
+	res := runProbe(context.Background(), config.Probe{
+		Name:           "downgrade",
+		Type:           "http",
+		Target:         tlsSrv.URL,
+		Timeout:        config.Duration(2 * time.Second),
+		BearerTokenEnv: "API_TOKEN",
+	}, getenv, pool)
+
+	if res.Success {
+		t.Fatalf("expected HTTPS->HTTP redirect to fail, got res=%+v", res)
+	}
+	if got := plainGotAuth.Load().(string); got != "" {
+		t.Fatalf("plain HTTP target received Authorization header %q", got)
+	}
+}
+
+func TestProbeCredentialsNotSentOnCrossHostRedirect(t *testing.T) {
+	t.Parallel()
+
+	var crossGotAuth atomic.Value
+	crossGotAuth.Store("")
+	otherSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		crossGotAuth.Store(r.Header.Get("Authorization"))
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer otherSrv.Close()
+
+	// Replace 127.0.0.1 with localhost so both hostname and port differ from originSrv.
+	otherURL := strings.Replace(otherSrv.URL, "127.0.0.1", "localhost", 1)
+
+	originSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, otherURL+"/stolen", http.StatusFound)
+	}))
+	defer originSrv.Close()
+
+	getenv := func(k string) (string, bool) {
+		if k == "BASIC_PW" {
+			return "secret-pw", true
+		}
+		return "", false
+	}
+
+	res := Run(context.Background(), config.Probe{
+		Name:      "cross-host",
+		Type:      "http",
+		Target:    originSrv.URL,
+		Timeout:   config.Duration(2 * time.Second),
+		BasicAuth: &config.BasicAuth{Username: "alice", PasswordEnv: "BASIC_PW"},
+	}, getenv)
+
+	if res.Success {
+		t.Fatalf("expected cross-host redirect with credentials to fail, got res=%+v", res)
+	}
+	if got := crossGotAuth.Load().(string); got != "" {
+		t.Fatalf("cross-host target received Authorization header %q", got)
 	}
 }
