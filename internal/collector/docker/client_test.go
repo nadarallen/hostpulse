@@ -9,6 +9,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/nadarallen/hostpulse/internal/config"
+	"github.com/nadarallen/hostpulse/internal/model"
 )
 
 func TestClientGetDecodesJSON(t *testing.T) {
@@ -69,23 +72,34 @@ func TestClientNon2xxReturnsAPIError(t *testing.T) {
 func TestClientOnlySendsGET(t *testing.T) {
 	t.Parallel()
 
-	fd := newFakeDaemon(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{}`))
+	fd := newFakeDaemon(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/containers/json":
+			_, _ = w.Write([]byte(`[{"Id":"c1","Names":["/web"],"Image":"nginx:1.27","State":"running"}]`))
+		case "/containers/c1/json":
+			_, _ = w.Write([]byte(`{"Name":"/web","State":{"Status":"running"}}`))
+		case "/containers/c1/stats":
+			_, _ = w.Write([]byte(`{"cpu_stats":{"cpu_usage":{"total_usage":1000}},"memory_stats":{"usage":2048}}`))
+		default:
+			http.NotFound(w, r)
+		}
 	}))
 
-	c := newClient(fd.socket, 2*time.Second)
-	t.Cleanup(c.http.CloseIdleConnections)
+	col := New(config.Docker{
+		Enabled: true,
+		Socket:  fd.socket,
+		Timeout: config.Duration(2 * time.Second),
+	})
+	t.Cleanup(col.client.http.CloseIdleConnections)
 
-	for _, path := range []string{"/containers/json?all=1", "/containers/1/json", "/containers/1/stats?stream=false&one-shot=true"} {
-		var out map[string]any
-		if err := c.get(context.Background(), path, &out); err != nil {
-			t.Fatalf("get(%s) failed: %v", path, err)
-		}
+	var snap model.Snapshot
+	if err := col.Collect(context.Background(), &snap); err != nil {
+		t.Fatalf("Collect failed: %v", err)
 	}
 
 	methods := fd.seenMethods()
 	if len(methods) != 3 {
-		t.Fatalf("seen %d requests, want 3", len(methods))
+		t.Fatalf("seen %d requests after full collect, want 3", len(methods))
 	}
 	for i, m := range methods {
 		if m != http.MethodGet {

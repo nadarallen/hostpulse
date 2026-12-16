@@ -257,9 +257,14 @@ func runHTTP(ctx context.Context, p config.Probe, getenv func(string) (string, b
 
 	resp, err := client.Do(req)
 	if err != nil {
-		res.Error = redactError(err.Error(), p, secrets)
+		res.Error = formatRedactedError(err, p, secrets)
 		if isTLSVerificationError(err) {
-			if addr, serverName, ok := tlsDialAddr(p.Target); ok {
+			targetURL := p.Target
+			var ue *url.Error
+			if errors.As(err, &ue) && ue.URL != "" {
+				targetURL = ue.URL
+			}
+			if addr, serverName, ok := tlsDialAddr(targetURL); ok {
 				if certs, tlsErr := fetchCertsInsecure(ctx, addr, serverName); tlsErr == nil {
 					if expiry := earliestExpiry(nil, certs); !expiry.IsZero() {
 						res.TLSNotAfter = expiry.Unix()
@@ -295,6 +300,47 @@ func statusExpected(code int, expected []int) bool {
 		return code >= 200 && code < 300
 	}
 	return slices.Contains(expected, code)
+}
+
+func formatRedactedError(err error, p config.Probe, secrets []string) string {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		if u, parseErr := url.Parse(ue.URL); parseErr == nil {
+			if u.RawQuery != "" {
+				secrets = append(secrets, u.RawQuery)
+			}
+			if u.User != nil {
+				if pass, ok := u.User.Password(); ok && pass != "" {
+					secrets = append(secrets, pass)
+				}
+				if user := u.User.Username(); user != "" {
+					secrets = append(secrets, user+"@")
+				}
+			}
+		}
+		redacted := &url.Error{
+			Op:  ue.Op,
+			URL: redactURLString(ue.URL),
+			Err: ue.Err,
+		}
+		return redactError(redacted.Error(), p, secrets)
+	}
+	return redactError(err.Error(), p, secrets)
+}
+
+func redactURLString(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return "[REDACTED_URL]"
+	}
+	u.User = nil
+	u.RawQuery = ""
+	u.ForceQuery = false
+	u.Fragment = ""
+	if u.Path == "" {
+		u.Path = "/"
+	}
+	return u.String()
 }
 
 func redactError(msg string, p config.Probe, secrets []string) string {

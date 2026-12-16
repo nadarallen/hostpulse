@@ -160,6 +160,9 @@ func (c *Collector) collectOne(ctx context.Context, sum containerSummary) model.
 	}
 
 	var st statsResp
+	// one-shot=true returns a single stats sample without waiting for a 1s delta;
+	// Docker commonly leaves precpu_stats zeroed here, so cpuPercent reflects the
+	// lifetime CPU-to-system ratio rather than a current interval percentage.
 	if err := c.client.get(ctx, fmt.Sprintf("/containers/%s/stats?stream=false&one-shot=true", escapedID), &st); err != nil {
 		ct.StatsError = err.Error()
 		return ct
@@ -189,6 +192,8 @@ func cpuSecondsTotal(st statsResp) float64 {
 	return float64(st.CPUStats.CPUUsage.TotalUsage) / 1e9
 }
 
+// cpuPercent computes the percentage from CPU/system usage deltas; with one-shot=true
+// and zeroed precpu_stats, this evaluates to the lifetime CPU-to-system ratio.
 func cpuPercent(st statsResp) float64 {
 	if st.CPUStats.CPUUsage.TotalUsage <= st.PreCPUStats.CPUUsage.TotalUsage ||
 		st.CPUStats.SystemCPUUsage <= st.PreCPUStats.SystemCPUUsage {

@@ -1,6 +1,6 @@
 # Architecture — hostpulse
 
-Status: design for v0.1.0. Nothing below is implemented yet; the build order is in
+Status: architecture for v0.1.0 (implemented; pending release tag). The build order is in
 [plans/IMPLEMENTATION_PLAN.md](plans/IMPLEMENTATION_PLAN.md). The reasoning is in
 [ADR 0001](decisions/0001-architecture-and-dependencies.md). Requirement IDs refer to
 [REQUIREMENTS.md](REQUIREMENTS.md).

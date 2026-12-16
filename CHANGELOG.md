@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-16
+Target release: `v0.1.0` (pending tag).
 
 ### Added
 - Configuration loader (`internal/config`) with `config.Duration`, strict YAML decoding (`KnownFields`), built-in safe defaults, and multi-error validation (`listen`, timeouts, probes, thresholds).

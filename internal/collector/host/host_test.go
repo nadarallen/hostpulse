@@ -3,8 +3,12 @@ package host
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -152,11 +156,14 @@ func TestCollectFixture(t *testing.T) {
 	cfg := testHostConfig(t)
 	cfg.RootfsPath = "/host/root/"
 
+	var mu sync.Mutex
 	var seenPaths []string
 	c := New(cfg)
 	c.sampleDelay = 0
 	c.statfs = func(path string) (FSStats, error) {
+		mu.Lock()
 		seenPaths = append(seenPaths, path)
+		mu.Unlock()
 		if path == "/host/root/mnt/my disk" {
 			return FSStats{Size: 0, Free: 0, Avail: 0}, nil
 		}
@@ -208,7 +215,7 @@ func TestCollectFixture(t *testing.T) {
 	if h.Filesystems[1].Mountpoint != "/mnt/data" || h.Filesystems[1].Error == "" {
 		t.Errorf("Filesystems[1] = %+v", h.Filesystems[1])
 	}
-	if len(seenPaths) != 3 || seenPaths[0] != "/host/root" || seenPaths[1] != "/host/root/mnt/my disk" {
+	if len(seenPaths) != 3 || !slices.Contains(seenPaths, "/host/root") || !slices.Contains(seenPaths, "/host/root/mnt/my disk") || !slices.Contains(seenPaths, "/host/root/mnt/data") {
 		t.Errorf("seenPaths = %v", seenPaths)
 	}
 }
@@ -342,11 +349,14 @@ func TestCollectUsesPID1MountsWhenPresent(t *testing.T) {
 	cfg.ProcPath = procDir
 	cfg.RootfsPath = "/host"
 
+	var mu sync.Mutex
 	var seenPaths []string
 	c := New(cfg)
 	c.sampleDelay = 0
 	c.statfs = func(path string) (FSStats, error) {
+		mu.Lock()
 		seenPaths = append(seenPaths, path)
+		mu.Unlock()
 		return FSStats{Size: 1000, Free: 500, Avail: 400}, nil
 	}
 
@@ -354,6 +364,7 @@ func TestCollectUsesPID1MountsWhenPresent(t *testing.T) {
 	if err := c.Collect(context.Background(), &snap); err != nil {
 		t.Fatalf("Collect failed: %v", err)
 	}
+	slices.Sort(seenPaths)
 	if len(seenPaths) != 2 || seenPaths[0] != "/host" || seenPaths[1] != "/host/home" {
 		t.Fatalf("statfs paths = %v, want [/host /host/home]", seenPaths)
 	}
@@ -389,5 +400,77 @@ func TestCollectFallsBackToProcMountsWhenPID1Unreadable(t *testing.T) {
 	}
 	if len(snap.Host.Filesystems) != 1 || snap.Host.Filesystems[0].Mountpoint != "/" {
 		t.Errorf("filesystems = %+v, want fallback to mounts [/]", snap.Host.Filesystems)
+	}
+}
+
+func TestFilesystemsManyHungMountsDoNotExceedCollectorTimeout(t *testing.T) {
+	t.Parallel()
+
+	var mountsBuilder strings.Builder
+	for i := range 12 {
+		fmt.Fprintf(&mountsBuilder, "nfs:/exp%d /mnt/hung%d ext4 rw 0 0\n", i, i)
+	}
+	procDir := setupTempProc(t, mountsBuilder.String(), "")
+
+	release := make(chan struct{})
+	defer close(release)
+
+	cfg := testHostConfig(t)
+	cfg.ProcPath = procDir
+	cfg.StatfsTimeout = config.Duration(100 * time.Millisecond)
+
+	c := New(cfg)
+	c.sampleDelay = 0
+	c.statfs = func(string) (FSStats, error) {
+		<-release
+		return FSStats{}, nil
+	}
+
+	// Sequential statfs over 12 hung mounts at 100ms each would take > 1.2s;
+	// bounded concurrent statfs keeps total time well under 500ms.
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+
+	start := time.Now()
+	var snap model.Snapshot
+	if err := c.Collect(ctx, &snap); err != nil {
+		t.Fatalf("Collect failed: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed >= 500*time.Millisecond {
+		t.Fatalf("Collect took %v, want < 500ms", elapsed)
+	}
+	if len(snap.Host.Filesystems) != 12 {
+		t.Fatalf("len(Filesystems) = %d, want 12", len(snap.Host.Filesystems))
+	}
+	for i, fs := range snap.Host.Filesystems {
+		if !fs.Stuck {
+			t.Errorf("Filesystems[%d] (%s) Stuck=false, want true", i, fs.Mountpoint)
+		}
+	}
+}
+
+func TestCollectRecordsOptionalProcErrors(t *testing.T) {
+	t.Parallel()
+
+	procDir := setupTempProc(t, "", "")
+	// Write malformed loadavg and leave uptime, net/dev, and mounts absent.
+	if err := os.WriteFile(filepath.Join(procDir, "loadavg"), []byte("bad\n"), 0o600); err != nil {
+		t.Fatalf("write loadavg: %v", err)
+	}
+
+	cfg := testHostConfig(t)
+	cfg.ProcPath = procDir
+	c := New(cfg)
+	c.sampleDelay = 0
+
+	var snap model.Snapshot
+	if err := c.Collect(context.Background(), &snap); err != nil {
+		t.Fatalf("Collect failed: %v", err)
+	}
+	joined := strings.Join(snap.Host.Errors, "\n")
+	for _, want := range []string{"loadavg", "uptime", "net/dev", "mounts"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("Host.Errors = %v, want mention of %q", snap.Host.Errors, want)
+		}
 	}
 }

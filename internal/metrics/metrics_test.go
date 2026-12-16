@@ -369,7 +369,7 @@ func TestNoForbiddenConstMetric(t *testing.T) {
 		t.Fatalf("ReadDir: %v", err)
 	}
 	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") || strings.HasSuffix(entry.Name(), "_test.go") {
 			continue
 		}
 		// #nosec G304 -- reading package source files within current directory.
@@ -379,6 +379,50 @@ func TestNoForbiddenConstMetric(t *testing.T) {
 		}
 		if strings.Contains(string(data), forbidden) {
 			t.Errorf("%s contains forbidden %s", entry.Name(), forbidden)
+		}
+	}
+}
+
+func TestNoMustNewConstMetric(t *testing.T) {
+	t.Parallel()
+
+	needle := "Must" + "NewConstMetric"
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatalf("Glob: %v", err)
+	}
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		// #nosec G304 -- reading Go source files in internal/metrics.
+		data, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatalf("ReadFile(%s): %v", f, err)
+		}
+		if strings.Contains(string(data), needle) {
+			t.Errorf("%s contains %s", f, needle)
+		}
+	}
+}
+
+func TestMetricsSkipsFailedHostSources(t *testing.T) {
+	t.Parallel()
+
+	snap := fullTestSnapshot()
+	snap.Host.Errors = []string{"loadavg: read failed", "uptime: parse failed"}
+
+	reg := prometheus.NewRegistry()
+	reg.MustRegister(SnapshotCollector{S: snap, Build: testBuildInfo()})
+	mfs, err := reg.Gather()
+	if err != nil {
+		t.Fatalf("Gather failed: %v", err)
+	}
+
+	for _, mf := range mfs {
+		switch mf.GetName() {
+		case "hostpulse_load1", "hostpulse_load5", "hostpulse_load15", "hostpulse_uptime_seconds":
+			t.Errorf("unexpected metric %s emitted when source failed", mf.GetName())
 		}
 	}
 }

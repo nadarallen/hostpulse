@@ -3,7 +3,7 @@
 [![CI](https://github.com/nadarallen/hostpulse/actions/workflows/ci.yml/badge.svg)](https://github.com/nadarallen/hostpulse/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**Status: v0.1.0** — implemented and verified locally.
+**Status: v0.1.0 (unreleased, pending tag)** — implemented and verified locally.
 
 hostpulse is a single static Go binary for Linux (`amd64` and `arm64`, `CGO_ENABLED=0`) that monitors a Linux host, its Docker containers, optional failed systemd units, and HTTP(S)/TCP endpoints. One snapshot model drives the Prometheus `/metrics` endpoint, the `/api/v1/snapshot` JSON endpoint, and the one-shot `check` CLI.
 
@@ -55,10 +55,11 @@ A hardened Compose setup for hostpulse, Prometheus, and Grafana lives in [docker
 
 ```sh
 export GRAFANA_ADMIN_PASSWORD="change-me"
+export DOCKER_GID=$(stat -c %g /var/run/docker.sock)
 docker compose up -d
 ```
 
-All services bind to `127.0.0.1` (`9877`, `9090`, `3000`) and Grafana refuses to start unless `GRAFANA_ADMIN_PASSWORD` is set.
+All services bind to `127.0.0.1` (`9877`, `9090`, `3000`) and Grafana refuses to start unless `GRAFANA_ADMIN_PASSWORD` is set. Set `DOCKER_GID` to match the host's Docker socket group (defaults to `999` in [docker-compose.yml](docker-compose.yml)) so the non-root container can read `/var/run/docker.sock`.
 
 In container deployments, `host.rootfs_path` in [deploy/hostpulse.compose.yaml](deploy/hostpulse.compose.yaml) (`/host`) must match the host-root bind mount target in [docker-compose.yml](docker-compose.yml) (`- /:/host:ro,rslave`).
 

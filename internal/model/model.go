@@ -33,6 +33,7 @@ type Host struct {
 	Filesystems   []Filesystem   `json:"filesystems"`
 	Network       []NetInterface `json:"network"`
 	Temperatures  []Temperature  `json:"temperatures"`
+	Errors        []string       `json:"errors,omitempty"`
 }
 
 // CPU holds aggregate CPU times, logical core count, and computed usage percentage.
@@ -102,16 +103,18 @@ type Docker struct {
 
 // Container holds state, health, restart, and resource usage for one Docker container.
 type Container struct {
-	ID                    string  `json:"id"`
-	Name                  string  `json:"name"`
-	Image                 string  `json:"image"`
-	State                 string  `json:"state"`
-	Status                string  `json:"status,omitempty"`
-	Health                string  `json:"health,omitempty"`
-	RestartCount          int     `json:"restart_count"`
-	OOMKilled             bool    `json:"oom_killed"`
-	ExitCode              int     `json:"exit_code"`
-	CPUUsageSeconds       float64 `json:"cpu_usage_seconds"`
+	ID              string  `json:"id"`
+	Name            string  `json:"name"`
+	Image           string  `json:"image"`
+	State           string  `json:"state"`
+	Status          string  `json:"status,omitempty"`
+	Health          string  `json:"health,omitempty"`
+	RestartCount    int     `json:"restart_count"`
+	OOMKilled       bool    `json:"oom_killed"`
+	ExitCode        int     `json:"exit_code"`
+	CPUUsageSeconds float64 `json:"cpu_usage_seconds"`
+	// CPUPercent is derived from Docker's one-shot stats response; when Docker returns
+	// empty precpu_stats, this reflects the lifetime CPU-to-system ratio rather than a recent interval.
 	CPUPercent            float64 `json:"cpu_percent"`
 	MemoryWorkingSetBytes uint64  `json:"memory_working_set_bytes"`
 	MemoryLimitBytes      uint64  `json:"memory_limit_bytes"`

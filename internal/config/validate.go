@@ -20,7 +20,7 @@ var (
 func (c Config) Validate() error {
 	var errs []error
 
-	if err := validateListen(c.Listen); err != nil {
+	if err := ValidateListen(c.Listen); err != nil {
 		errs = append(errs, err)
 	}
 
@@ -33,7 +33,8 @@ func (c Config) Validate() error {
 	return errors.Join(errs...)
 }
 
-func validateListen(addr string) error {
+// ValidateListen checks that addr is a valid host:port with a numeric port in 1..65535.
+func ValidateListen(addr string) error {
 	_, portStr, err := net.SplitHostPort(addr)
 	if err != nil {
 		return fmt.Errorf("listen: must be host:port: %w", err)

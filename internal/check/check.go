@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/nadarallen/hostpulse/internal/config"
 	"github.com/nadarallen/hostpulse/internal/model"
@@ -109,6 +111,14 @@ func evaluateHost(h *model.Host, th config.Thresholds) []Result {
 
 	results := make([]Result, 0, 2+len(h.Filesystems))
 
+	if len(h.Errors) > 0 {
+		results = append(results, Result{
+			Name:    "host",
+			Status:  Warning,
+			Message: strings.Join(h.Errors, "; "),
+		})
+	}
+
 	memStatus := evalHighThreshold(h.Memory.UsedPercent, th.MemoryUsedPercent)
 	results = append(results, Result{
 		Name:    "memory",
@@ -116,16 +126,18 @@ func evaluateHost(h *model.Host, th config.Thresholds) []Result {
 		Message: fmt.Sprintf("%.1f%% used", h.Memory.UsedPercent),
 	})
 
-	loadPerCPU := h.Load.Load1
-	if h.CPU.Count > 0 {
-		loadPerCPU = h.Load.Load1 / float64(h.CPU.Count)
+	if !hasPrefixError(h.Errors, "loadavg:") {
+		loadPerCPU := h.Load.Load1
+		if h.CPU.Count > 0 {
+			loadPerCPU = h.Load.Load1 / float64(h.CPU.Count)
+		}
+		loadStatus := evalHighThreshold(loadPerCPU, th.LoadPerCPU)
+		results = append(results, Result{
+			Name:    "load",
+			Status:  loadStatus,
+			Message: fmt.Sprintf("load1=%.2f (%.2f per CPU, %d CPUs)", h.Load.Load1, loadPerCPU, h.CPU.Count),
+		})
 	}
-	loadStatus := evalHighThreshold(loadPerCPU, th.LoadPerCPU)
-	results = append(results, Result{
-		Name:    "load",
-		Status:  loadStatus,
-		Message: fmt.Sprintf("load1=%.2f (%.2f per CPU, %d CPUs)", h.Load.Load1, loadPerCPU, h.CPU.Count),
-	})
 
 	for _, fs := range h.Filesystems {
 		name := "disk:" + fs.Mountpoint
@@ -316,7 +328,9 @@ func rank(s Status) int {
 func (r Report) WriteText(w io.Writer) error {
 	var okCount, warnCount, critCount, unkCount int
 	for _, res := range r.Results {
-		if _, err := fmt.Fprintf(w, "[%-4s] %s: %s\n", res.Status.String(), res.Name, res.Message); err != nil {
+		name := sanitizeTextField(res.Name)
+		msg := sanitizeTextField(res.Message)
+		if _, err := fmt.Fprintf(w, "[%-4s] %s: %s\n", res.Status.String(), name, msg); err != nil {
 			return err
 		}
 		switch res.Status {
@@ -336,6 +350,24 @@ func (r Report) WriteText(w io.Writer) error {
 	}
 	_, err := fmt.Fprintf(w, "Overall: %s (%d ok, %d warn, %d crit)\n", r.Status.String(), okCount, warnCount, critCount)
 	return err
+}
+
+func hasPrefixError(errs []string, prefix string) bool {
+	for _, e := range errs {
+		if strings.HasPrefix(e, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func sanitizeTextField(s string) string {
+	for _, r := range s {
+		if unicode.IsControl(r) || r == '\u2028' || r == '\u2029' {
+			return strconv.Quote(s)
+		}
+	}
+	return s
 }
 
 // WriteJSON encodes r as indented JSON with string status names.

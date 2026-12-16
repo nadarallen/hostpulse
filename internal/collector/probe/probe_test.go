@@ -544,3 +544,87 @@ func TestProbeCredentialsNotSentOnCrossHostRedirect(t *testing.T) {
 		t.Fatalf("cross-host target received Authorization header %q", got)
 	}
 }
+
+func TestProbeRedirectQueryRedacted(t *testing.T) {
+	t.Parallel()
+
+	// Closed port for the redirect target so client.Do fails with a *url.Error
+	// whose URL is the redirect destination containing a query secret and userinfo.
+	var lc net.ListenConfig
+	ln, err := lc.Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	deadAddr := ln.Addr().String()
+	_ = ln.Close()
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "http://u:p@"+deadAddr+"/cb?sig=TOPSECRET#frag", http.StatusFound)
+	}))
+	defer srv.Close()
+
+	res := Run(context.Background(), config.Probe{
+		Name:    "redir-secret",
+		Type:    "http",
+		Target:  srv.URL + "/start",
+		Timeout: config.Duration(time.Second),
+	}, nil)
+
+	if res.Success {
+		t.Fatalf("expected failure when redirect target is closed, got %+v", res)
+	}
+	for _, leak := range []string{"TOPSECRET", "sig=", "u:p", "#frag"} {
+		if strings.Contains(res.Error, leak) {
+			t.Errorf("redirect target secret %q leaked in Error: %q", leak, res.Error)
+		}
+	}
+	if !strings.Contains(res.Error, deadAddr+"/cb") {
+		t.Errorf("Error %q should retain redacted redirect target path", res.Error)
+	}
+}
+
+func TestTLSExpiryAfterRedirectUsesFailedHost(t *testing.T) {
+	t.Parallel()
+
+	now := time.Now().Truncate(time.Second)
+	rootCert, rootKey, _ := genCert(t, "Test Root", now.Add(-time.Hour), now.Add(365*24*time.Hour), true, nil, nil)
+	originExpiry := now.Add(90 * 24 * time.Hour)
+	_, originKey, originDER := genCert(t, "Origin Leaf", now.Add(-time.Hour), originExpiry, false, rootCert, rootKey)
+	pool := x509.NewCertPool()
+	pool.AddCert(rootCert)
+
+	// Target B has an untrusted self-signed cert with a distinct 15-day expiry.
+	targetExpiry := now.Add(15 * 24 * time.Hour)
+	_, targetKey, targetDER := genCert(t, "Untrusted Target", now.Add(-time.Hour), targetExpiry, false, nil, nil)
+	targetSrv := startTLSServer(t, tls.Certificate{
+		Certificate: [][]byte{targetDER},
+		PrivateKey:  targetKey,
+	})
+
+	originSrv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, targetSrv.URL+"/dest", http.StatusFound)
+	}))
+	originSrv.TLS = &tls.Config{
+		MinVersion: tls.VersionTLS12,
+		Certificates: []tls.Certificate{{
+			Certificate: [][]byte{originDER},
+			PrivateKey:  originKey,
+		}},
+	}
+	originSrv.StartTLS()
+	defer originSrv.Close()
+
+	res := runProbe(context.Background(), config.Probe{
+		Name:    "redir-tls",
+		Type:    "http",
+		Target:  originSrv.URL,
+		Timeout: config.Duration(2 * time.Second),
+	}, nil, pool)
+
+	if res.Success || res.TLSVerified {
+		t.Fatalf("expected failure and TLSVerified=false, got %+v", res)
+	}
+	if res.TLSNotAfter != targetExpiry.Unix() {
+		t.Errorf("TLSNotAfter = %d, want failed redirect target expiry %d (origin was %d)", res.TLSNotAfter, targetExpiry.Unix(), originExpiry.Unix())
+	}
+}

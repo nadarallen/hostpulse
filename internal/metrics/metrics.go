@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
@@ -73,14 +74,18 @@ func (c SnapshotCollector) collectHost(ch chan<- prometheus.Metric) {
 	}
 
 	c.emit(ch, mCPUs, float64(h.CPU.Count))
-	c.emit(ch, mLoad1, h.Load.Load1)
-	c.emit(ch, mLoad5, h.Load.Load5)
-	c.emit(ch, mLoad15, h.Load.Load15)
+	if !hasHostError(h.Errors, "loadavg:") {
+		c.emit(ch, mLoad1, h.Load.Load1)
+		c.emit(ch, mLoad5, h.Load.Load5)
+		c.emit(ch, mLoad15, h.Load.Load15)
+	}
 	c.emit(ch, mMemoryTotalBytes, float64(h.Memory.TotalBytes))
 	c.emit(ch, mMemoryAvailBytes, float64(h.Memory.AvailableBytes))
 	c.emit(ch, mSwapTotalBytes, float64(h.Memory.SwapTotalBytes))
 	c.emit(ch, mSwapFreeBytes, float64(h.Memory.SwapFreeBytes))
-	c.emit(ch, mUptimeSeconds, h.UptimeSeconds)
+	if !hasHostError(h.Errors, "uptime:") {
+		c.emit(ch, mUptimeSeconds, h.UptimeSeconds)
+	}
 
 	for _, fs := range h.Filesystems {
 		c.emit(ch, mFSStuck, boolFloat(fs.Stuck), fs.Mountpoint)
@@ -195,6 +200,15 @@ func boolFloat(b bool) float64 {
 		return 1
 	}
 	return 0
+}
+
+func hasHostError(errs []string, prefix string) bool {
+	for _, e := range errs {
+		if strings.HasPrefix(e, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 // NewRegistry returns a per-scrape Prometheus registry containing Go, process,

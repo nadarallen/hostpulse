@@ -383,3 +383,27 @@ func TestEvaluateNilSnapshotAndSystemdUnavailable(t *testing.T) {
 		t.Errorf("systemd unavailable status = %v, want Warning", sdRep.Status)
 	}
 }
+
+func TestWriteTextEscapesControlChars(t *testing.T) {
+	t.Parallel()
+
+	rep := Report{
+		Status: Warning,
+		Results: []Result{
+			{Name: "disk:/mnt/evil\n[OK  ] fake", Status: Warning, Message: "bad\r\n\x1b[31mmsg"},
+		},
+	}
+
+	var buf bytes.Buffer
+	if err := rep.WriteText(&buf); err != nil {
+		t.Fatalf("WriteText failed: %v", err)
+	}
+
+	lines := strings.Split(strings.TrimSuffix(buf.String(), "\n"), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("expected 2 lines (result + summary), got %d:\n%s", len(lines), buf.String())
+	}
+	if strings.Contains(lines[0], "\x1b") || strings.Contains(lines[0], "\r") {
+		t.Errorf("control characters not escaped in line: %q", lines[0])
+	}
+}

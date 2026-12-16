@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"flag"
 	"log/slog"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -317,8 +318,16 @@ func TestServeStopsOnContextCancel(t *testing.T) {
 
 	var stdout, stderr bytes.Buffer
 	done := make(chan int, 1)
+	var lc net.ListenConfig
+	ln, err := lc.Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("reserve ephemeral port: %v", err)
+	}
+	addr := ln.Addr().String()
+	_ = ln.Close()
+
 	go func() {
-		done <- run(ctx, []string{"serve", "-listen", "127.0.0.1:0"}, &stdout, &stderr, d)
+		done <- run(ctx, []string{"serve", "-listen", addr}, &stdout, &stderr, d)
 	}()
 
 	time.Sleep(50 * time.Millisecond)
@@ -335,5 +344,24 @@ func TestServeStopsOnContextCancel(t *testing.T) {
 		}
 	case <-time.After(11 * time.Second):
 		t.Fatal("serve did not stop within 11s")
+	}
+}
+
+func TestServeInvalidListenExits3(t *testing.T) {
+	t.Parallel()
+
+	for _, addr := range []string{"127.0.0.1:99999", ":abc", ":http", "127.0.0.1:0", "localhost"} {
+		t.Run(addr, func(t *testing.T) {
+			t.Parallel()
+
+			ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+			defer cancel()
+
+			var stdout, stderr bytes.Buffer
+			code := run(ctx, []string{"serve", "-listen", addr}, &stdout, &stderr, deps{})
+			if code != 3 {
+				t.Errorf("serve -listen %q exited %d, want 3 (stderr=%q)", addr, code, stderr.String())
+			}
+		})
 	}
 }

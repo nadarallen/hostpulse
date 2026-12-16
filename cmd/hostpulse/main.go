@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
 	"os"
 	"os/signal"
 	"syscall"
@@ -237,7 +236,7 @@ func runServe(ctx context.Context, args []string, stderr io.Writer, d deps) int 
 		return exitUnknown
 	}
 	if *flags.listen != "" {
-		if _, _, err := net.SplitHostPort(*flags.listen); err != nil {
+		if err := config.ValidateListen(*flags.listen); err != nil {
 			_, _ = fmt.Fprintf(stderr, "serve: invalid -listen %q: %v\n", *flags.listen, err)
 			return exitUnknown
 		}
