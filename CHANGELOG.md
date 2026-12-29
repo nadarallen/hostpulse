@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- README: screenshots of the Grafana dashboard and `hostpulse check`, and a "How it works" section.
+- Grafana dashboard: readable units, and the container table lists every container with its state, restarts, health and out-of-memory kills.
+
 ## [0.1.0] - 2026-12-16
 
 ### Added
