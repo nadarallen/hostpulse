@@ -12,20 +12,37 @@
       "id": 1,
       "title": "CPU Usage by Mode",
       "type": "timeseries",
-      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
       "targets": [
         {
           "refId": "A",
           "expr": "sum by (mode) (rate(hostpulse_cpu_seconds_total{mode!=\"idle\"}[5m])) / scalar(hostpulse_cpus) * 100",
           "legendFormat": "{{mode}}"
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0
+        },
+        "overrides": []
+      }
     },
     {
       "id": 2,
       "title": "Memory Used %",
       "type": "timeseries",
-      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
       "targets": [
         {
           "refId": "A",
@@ -37,24 +54,54 @@
           "expr": "(hostpulse_swap_total_bytes - hostpulse_swap_free_bytes) / hostpulse_swap_total_bytes * 100",
           "legendFormat": "Swap %"
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      }
     },
     {
       "id": 3,
       "title": "Load Average",
       "type": "timeseries",
-      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
       "targets": [
-        {"refId": "A", "expr": "hostpulse_load1", "legendFormat": "1m"},
-        {"refId": "B", "expr": "hostpulse_load5", "legendFormat": "5m"},
-        {"refId": "C", "expr": "hostpulse_load15", "legendFormat": "15m"}
+        {
+          "refId": "A",
+          "expr": "hostpulse_load1",
+          "legendFormat": "1m"
+        },
+        {
+          "refId": "B",
+          "expr": "hostpulse_load5",
+          "legendFormat": "5m"
+        },
+        {
+          "refId": "C",
+          "expr": "hostpulse_load15",
+          "legendFormat": "15m"
+        }
       ]
     },
     {
       "id": 4,
       "title": "Filesystem Usage & Stuck Mounts",
       "type": "timeseries",
-      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
       "targets": [
         {
           "refId": "A",
@@ -72,7 +119,12 @@
       "id": 5,
       "title": "Network Throughput",
       "type": "timeseries",
-      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 16},
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
       "targets": [
         {
           "refId": "A",
@@ -84,54 +136,175 @@
           "expr": "rate(hostpulse_network_transmit_bytes_total[5m])",
           "legendFormat": "{{interface}} tx"
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps"
+        },
+        "overrides": []
+      }
     },
     {
       "id": 6,
       "title": "Thermal Zones (°C)",
       "type": "timeseries",
-      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 16},
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
       "targets": [
         {
           "refId": "A",
           "expr": "hostpulse_temperature_celsius",
           "legendFormat": "{{zone}} ({{type}})"
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius"
+        },
+        "overrides": []
+      }
     },
     {
       "id": 7,
       "title": "Container States & Restarts",
       "type": "table",
-      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 24},
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      },
       "targets": [
         {
           "refId": "A",
-          "expr": "hostpulse_docker_container_state == 1",
-          "legendFormat": "{{name}} ({{state}})"
+          "expr": "max by (name, image, state) (hostpulse_docker_container_state == 1)",
+          "format": "table",
+          "instant": true
         },
         {
           "refId": "B",
-          "expr": "hostpulse_docker_container_restarts",
-          "legendFormat": "{{name}} restarts"
+          "expr": "max by (name, image) (hostpulse_docker_container_restarts)",
+          "format": "table",
+          "instant": true
         },
         {
           "refId": "C",
-          "expr": "hostpulse_docker_container_unhealthy",
-          "legendFormat": "{{name}} unhealthy"
+          "expr": "max by (name, image) (hostpulse_docker_container_unhealthy)",
+          "format": "table",
+          "instant": true
         },
         {
           "refId": "D",
-          "expr": "hostpulse_docker_container_oom_killed",
-          "legendFormat": "{{name}} oom_killed"
+          "expr": "max by (name, image) (hostpulse_docker_container_oom_killed)",
+          "format": "table",
+          "instant": true
         }
-      ]
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value #A": true
+            },
+            "indexByName": {
+              "name": 0,
+              "image": 1,
+              "state": 2,
+              "Value #B": 3,
+              "Value #C": 4,
+              "Value #D": 5
+            },
+            "renameByName": {
+              "name": "Container",
+              "image": "Image",
+              "state": "State",
+              "Value #B": "Restarts",
+              "Value #C": "Unhealthy",
+              "Value #D": "OOM killed"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Unhealthy"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "no",
+                        "index": 0
+                      },
+                      "1": {
+                        "text": "yes",
+                        "color": "red",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "OOM killed"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "no",
+                        "index": 0
+                      },
+                      "1": {
+                        "text": "yes",
+                        "color": "red",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
     },
     {
       "id": 8,
       "title": "Container CPU & Memory",
       "type": "timeseries",
-      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 24},
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
       "targets": [
         {
           "refId": "A",
@@ -143,13 +316,41 @@
           "expr": "hostpulse_docker_container_memory_working_set_bytes",
           "legendFormat": "{{name}} mem bytes"
         }
-      ]
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              }
+            ]
+          }
+        ]
+      }
     },
     {
       "id": 9,
       "title": "Probe Success & Latency",
       "type": "timeseries",
-      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 32},
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 32
+      },
       "targets": [
         {
           "refId": "A",
@@ -167,7 +368,12 @@
       "id": 10,
       "title": "Probe TLS Days Remaining",
       "type": "timeseries",
-      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 32},
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 32
+      },
       "targets": [
         {
           "refId": "A",
@@ -184,9 +390,16 @@
   ],
   "refresh": "30s",
   "schemaVersion": 39,
-  "tags": ["hostpulse"],
-  "templating": {"list": []},
-  "time": {"from": "now-1h", "to": "now"},
+  "tags": [
+    "hostpulse"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
   "title": "hostpulse",
   "uid": "hostpulse-overview",
   "version": 1

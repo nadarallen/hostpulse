@@ -7,6 +7,59 @@
 
 hostpulse is a single static Go binary for Linux (`amd64` and `arm64`, `CGO_ENABLED=0`) that monitors a Linux host, its Docker containers, optional failed systemd units, and HTTP(S)/TCP endpoints. One snapshot model drives the Prometheus `/metrics` endpoint, the `/api/v1/snapshot` JSON endpoint, and the one-shot `check` CLI.
 
+## Screenshots
+
+The Grafana dashboard that comes with the Compose stack:
+
+![Grafana dashboard with CPU, memory, load, disks, network, temperatures, containers and probes](docs/images/grafana.png)
+
+`hostpulse check` answers the same questions once, for cron or CI. Here a container that ended with an error gives a warning, and a service that doesn't answer makes the result critical:
+
+![Terminal output of hostpulse check with fifteen OK lines, one warning, one critical line and exit code 2](docs/images/check.png)
+
+*Taken on a laptop with made-up shop containers.*
+
+## How it works
+
+hostpulse takes one picture of the machine (a snapshot) and shows it in three ways: as metrics for Prometheus, as JSON, and as a one-time check. All three use the same collectors and the same data format.
+
+```mermaid
+flowchart LR
+    Proc["/proc, /sys,<br/>disks"] --> Host["Host collector"]
+    Sock["Docker socket"] --> Docker["Docker collector"]
+    Ctl["systemctl"] --> Sys["systemd collector"]
+    Net["Websites and<br/>TCP ports"] --> Probe["Probe collector"]
+    Host --> Snap["Snapshot<br/>(kept for 5 seconds)"]
+    Docker --> Snap
+    Sys --> Snap
+    Probe --> Snap
+    Snap --> M["/metrics"]
+    Snap --> J["/api/v1/snapshot"]
+    Snap --> C["hostpulse check"]
+    M --> Prom["Prometheus"]
+    Prom --> Graf["Grafana"]
+    C --> Exit["Exit code 0 to 3"]
+```
+
+1. **Start.** hostpulse reads its YAML file. If anything is wrong, it lists every mistake and stops.
+2. **Collect.** When someone asks for data, up to four collectors run at the same time: host, Docker, systemd and probes. Each can be turned off. Each has its own time limit.
+3. **Stay up when something hangs.** A slow collector is marked as failed, and the others still report. A disk that doesn't answer is remembered and skipped.
+4. **Join.** The parts become one snapshot, which is kept for 5 seconds. Several requests at once share one collection, so asking more often doesn't slow the machine down.
+5. **Show.** Prometheus reads `/metrics`, and Grafana draws the graphs. Scripts can read the JSON.
+6. **Judge.** `hostpulse check` compares the snapshot with your limits and ends with 0 (OK), 1 (warning), 2 (critical) or 3 (unknown), as Nagios does.
+
+| Part | What it does | Code |
+|---|---|---|
+| Commands | `serve`, `check`, `validate`, `version` | `cmd/hostpulse` |
+| Settings | YAML file, defaults and checks | `internal/config` |
+| Collectors | Host, Docker, systemd, probes | `internal/collector/` |
+| Gatherer | Runs collectors, time limits, joins and keeps the snapshot | `internal/gather` |
+| Metrics and web server | Prometheus format, JSON, health page | `internal/metrics`, `internal/server` |
+| Check | Limits, report and exit code | `internal/check` |
+| Dashboard and stack | Grafana, Prometheus and Compose files | `deploy/`, `docker-compose.yml` |
+
+More in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ## Features
 
 | Area | Capability |
